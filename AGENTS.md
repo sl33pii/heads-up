@@ -12,7 +12,7 @@ Peer-to-peer context sharing between AI agents on different machines. `README.md
 
     python3 prototypes/delivery/trial.py <case-dir> <method> <idle|busy> <runs> <results-dir>
 
-The case folder holds `role.txt` (system prompt), `item.txt` (the message) and `busy.txt` (the task for a busy session).
+The case folder holds `role.txt` (system prompt), `item.txt` (the message), `busy.txt` (the task for a busy session) and `correct.txt` (a regular expression a correct answer matches).
 
 `check.py` is one script of asserts that runs top to bottom and stops at the first failure, so there is no single test to select. It runs `target/debug/delivery`: rebuild before you run it on its own. No linter or formatter is enforced; keep `cargo fmt` rewrites out of unrelated changes.
 
@@ -31,7 +31,9 @@ Once per clone, install [gitleaks](https://github.com/gitleaks/gitleaks#installi
 
 ## How the delivery prototype fits together
 
-`prototypes/delivery` is the only code so far. A message goes through three steps, whichever command carries it:
+The prototypes are listed in `README.md`; `check` builds and tests `delivery`, `adapters`, `connect` (through `lan-check`, which needs unprivileged user namespaces) and `datamodel`. The library versions `connect-iroh`, `connect-libp2p` and `connect-zenoh` are one-off comparisons and stay out of `check`.
+
+In `prototypes/delivery`, a message goes through three steps, whichever command carries it:
 
 1. `Store::publish` appends it to the log under a file lock, which is what keeps `seq` in order when several processes publish at once.
 2. `Store::pending` returns what lies past one consumer's bookmark. It skips an unfinished last line, so readers need no lock.
