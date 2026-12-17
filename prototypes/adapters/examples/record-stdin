@@ -1,0 +1,4 @@
+#!/bin/bash
+log=$1
+shift
+tee >(sha256sum | cut -d' ' -f1 >> "$log") | "$@"

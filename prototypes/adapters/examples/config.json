@@ -1,0 +1,19 @@
+{
+  "agents": [
+    {
+      "name": "coder",
+      "topics": ["model-server"],
+      "peers": ["*"],
+      "command": ["examples/to-delivery", "delivery", "/tmp/coder-inbox"],
+      "max_bytes": 4000
+    },
+    {
+      "name": "assistant",
+      "topics": ["model-server"],
+      "peers": ["*"],
+      "command": ["examples/ask-model", "http://127.0.0.1:8080", "small-model", "/tmp/server-facts.txt", "node", "/tmp/server-node"],
+      "max_bytes": 8000,
+      "timeout_secs": 600
+    }
+  ]
+}

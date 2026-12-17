@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+delivery=$1
+inbox=$2
+jq -r '"\(.item.by) said at \(.item.stated_at) about \(.item.topic) (\(.item.kind)):\n\(.item.text)"' | "$delivery" publish "$inbox" -
