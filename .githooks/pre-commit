@@ -1,0 +1,2 @@
+#!/bin/sh
+git diff --cached --no-color --no-ext-diff --no-renames --text | "$(dirname "$0")/block-private-terms"

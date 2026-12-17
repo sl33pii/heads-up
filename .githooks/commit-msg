@@ -1,0 +1,2 @@
+#!/bin/sh
+grep -v '^#' "$1" | sed 's/^/+/' | "$(dirname "$0")/block-private-terms"

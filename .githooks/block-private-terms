@@ -1,0 +1,15 @@
+#!/bin/sh
+# Worktrees don't contain ignored files, so the list is read from the main checkout.
+terms="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/notes/private-terms.txt"
+if [ ! -s "$terms" ]; then
+    echo "private terms: no list at notes/private-terms.txt, nothing was scanned" >&2
+    exit 0
+fi
+
+found=$(grep -a '^+' | grep -aniE -f "$terms")
+status=$?
+if [ "$status" -eq 0 ]; then
+    printf 'private terms found, reword these lines:\n%s\n' "$found" >&2
+    exit 1
+fi
+[ "$status" -eq 1 ]

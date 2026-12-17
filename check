@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+
+cargo build --locked --manifest-path prototypes/delivery/Cargo.toml
+python3 prototypes/delivery/check.py
+
+git diff HEAD --no-color --no-ext-diff --no-renames --text | .githooks/block-private-terms
+git ls-files --others --exclude-standard -z | xargs -0 -r grep -HI '' | sed 's/^/+/' | .githooks/block-private-terms
+
+echo "check: ok"
