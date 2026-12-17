@@ -123,7 +123,8 @@ fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec
     let own = own_id(home);
     let how_to_answer = match answer {
         Answer::Command => format!(
-            "\nTo answer an item, run: heads-up publish --agent {agent} --topic <topic> --reply-to <ref> \"<answer>\", where <ref> is the ref after \"item\", not the one after \"replies to\""
+            "\nTo answer an item, run: heads-up publish --agent {agent} --topic <topic> --reply-to <ref> \"<answer>\", where <ref> is the ref after \"item\", not the one after \"replies to\"{}",
+            commands_note(config, agent)
         ),
         Answer::Tool => "\nTo answer an item, use the publish tool with the item's topic and, as reply_to, the ref after \"item\", not the one after \"replies to\".".to_string(),
     };
@@ -177,7 +178,7 @@ fn guard_tool(home: &Home, agent: &str, input: &str) -> io::Result<()> {
     let call: Value = serde_json::from_str(input).unwrap_or_default();
     let tool = call["tool_name"].as_str().unwrap_or_default();
     let also_free: Vec<String> = std::env::var("HEADS_UP_FREE_TOOLS").unwrap_or_default().split(',').map(str::to_string).collect();
-    if guard::is_free(tool, &call["tool_input"], &also_free) {
+    if guard::is_free(tool, &call["tool_input"], &also_free, &allowed_commands(home, agent)) {
         return Ok(());
     }
     let output = json!({ "hookSpecificOutput": {
@@ -187,6 +188,28 @@ fn guard_tool(home: &Home, agent: &str, input: &str) -> io::Result<()> {
     }});
     println!("{output}");
     Ok(())
+}
+
+pub fn allowed(home: &Home, agent: &str) -> io::Result<()> {
+    let mut command = String::new();
+    io::stdin().read_to_string(&mut command)?;
+    exit(if guard::is_allowed_command(command.trim_end_matches('\n'), &allowed_commands(home, agent)) { 0 } else { 1 })
+}
+
+fn commands_note(config: &Config, agent: &str) -> String {
+    let allowed = config.agents.get(agent).map(|agent| agent.allowed_commands.as_slice()).unwrap_or_default();
+    if allowed.is_empty() {
+        return String::new();
+    }
+    let listed: Vec<String> = allowed.iter().map(|words| format!("`{}`", words.join(" "))).collect();
+    format!(
+        "\nIn a turn these items start, other actions need the owner. You can run these commands, each by itself and with exactly these words (a word ending in * can end any way): {}",
+        listed.join(", ")
+    )
+}
+
+fn allowed_commands(home: &Home, agent: &str) -> Vec<Vec<String>> {
+    config::load(home).ok().and_then(|config| config.agents.get(agent).map(|agent| agent.allowed_commands.clone())).unwrap_or_default()
 }
 
 fn woken_too_recently(home: &Home, agent: &str) -> io::Result<bool> {

@@ -2,11 +2,57 @@ use serde_json::Value;
 
 const READING_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
 
-pub fn is_free(tool: &str, input: &Value, also_free: &[String]) -> bool {
+pub fn is_free(tool: &str, input: &Value, also_free: &[String], allowed_commands: &[Vec<String>]) -> bool {
     if READING_TOOLS.contains(&tool) || also_free.iter().any(|free| free == tool) {
         return true;
     }
-    tool == "Bash" && input["command"].as_str().is_some_and(is_plain_publish)
+    tool == "Bash" && input["command"].as_str().is_some_and(|command| is_allowed_command(command, allowed_commands))
+}
+
+pub fn is_allowed_command(command: &str, allowed_commands: &[Vec<String>]) -> bool {
+    if is_plain_publish(command) {
+        return true;
+    }
+    let Some(words) = words_of(command) else { return false };
+    allowed_commands.iter().any(|pattern| {
+        pattern.len() == words.len()
+            && pattern.iter().zip(&words).all(|(wanted, word)| match wanted.strip_suffix('*') {
+                Some(start) => word.starts_with(start),
+                None => word == wanted,
+            })
+    })
+}
+
+fn words_of(command: &str) -> Option<Vec<String>> {
+    if !runs_one_program(command) {
+        return None;
+    }
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    let mut chars = command.trim().chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (None, ' ' | '\t') => words.extend(word.take()),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                word.get_or_insert_with(String::new);
+            }
+            (None, '\\') => word.get_or_insert_with(String::new).push(chars.next()?),
+            (Some('"'), '\\') => {
+                let next = chars.next()?;
+                let word = word.get_or_insert_with(String::new);
+                if next != '"' && next != '\\' {
+                    word.push('\\');
+                }
+                word.push(next);
+            }
+            (Some(open), _) if c == open => quote = None,
+            _ => word.get_or_insert_with(String::new).push(c),
+        }
+    }
+    words.extend(word);
+    Some(words)
 }
 
 pub fn is_plain_publish(command: &str) -> bool {

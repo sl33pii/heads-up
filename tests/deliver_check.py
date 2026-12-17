@@ -1,4 +1,4 @@
-import json, os, subprocess as sp, tempfile, time
+import json, os, subprocess as sp, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = os.environ.get("HEADS_UP_BIN", os.path.join(ROOT, "target/debug/heads-up"))
@@ -364,6 +364,41 @@ for command in [
     'heads-up publish --agent coder --topic deploy "say \\"hi\\""',
 ]:
     assert guard(home, "Bash", command=command) == "free", command
+
+set_agents(home, {"coder": {"allowed_commands": [["curl", "-s", "http://127.0.0.1:9000/*"], ["cat", "/etc/os-release"]]}})
+for command in ["curl -s http://127.0.0.1:9000/props", "curl -s 'http://127.0.0.1:9000/v1/models'", "cat /etc/os-release"]:
+    assert guard(home, "Bash", command=command) == "free", command
+    assert run(home, "allowed", "coder", stdin=command).returncode == 0, command
+for command in [
+    "curl -s http://127.0.0.1:9000/props -o /tmp/x",
+    "curl -s -d x http://127.0.0.1:9000/props",
+    "curl -s http://127.0.0.1:90001/props",
+    "curl -s http://127.0.0.1:9000/props; touch y",
+    "curl -s http://127.0.0.1:9000/$(touch y)",
+    "curl -s http://example.com/",
+    "cat /etc/os-release /etc/shadow",
+    "touch /tmp/x",
+]:
+    assert guard(home, "Bash", command=command) == "ask", command
+    assert run(home, "allowed", "coder", stdin=command).returncode == 1, command
+assert run(home, "allowed", "coder", stdin='heads-up publish --agent coder --topic deploy "ok"').returncode == 0
+assert run(home, "allowed", "nobody", stdin="cat /etc/os-release").returncode == 1
+listed = make_home({"coder": {"allowed_commands": [["curl", "-s", "http://127.0.0.1:9000/*"], ["cat", "/etc/os-release"]]}})
+receive(listed, entry(1, "what does the server report?"))
+text = json.loads(ok(listed, "hermes-hook", "coder").stdout)["context"]
+assert text.endswith(ANSWER + "\nIn a turn these items start, other actions need the owner. You can run these commands, each by itself and with exactly these words (a word ending in * can end any way): `curl -s http://127.0.0.1:9000/*`, `cat /etc/os-release`"), text
+
+sys.path.insert(0, f"{ROOT}/adapters")
+os.environ.update({"HEADS_UP_BIN": B, "HEADS_UP_HOME": home, "HEADS_UP_AGENT": "coder"})
+import hermes as plugin
+plugin.started_by_a_peer.add("t1")
+assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "cat /etc/os-release"}, turn_id="t1") is None
+assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "cat /etc/os-release", "background": True}, turn_id="t1")["action"] == "block"
+assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "touch /tmp/x"}, turn_id="t1")["action"] == "block"
+assert plugin.only_read_and_reply(tool_name="write_file", args={"command": "cat /etc/os-release"}, turn_id="t1")["action"] == "block"
+assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "touch /tmp/x"}, turn_id="t2") is None
+del os.environ["HEADS_UP_HOME"], os.environ["HEADS_UP_AGENT"]
+set_agents(home, {"coder": {}})
 for tool in ["Read", "Grep", "Glob"]:
     assert guard(home, tool, file_path="/etc/hosts") == "free"
 for tool in ["Write", "Edit", "WebFetch", "mcp__other__run"]:

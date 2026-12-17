@@ -18,7 +18,7 @@ Hands heads-up items to a Hermes Agent session, and makes turns that items start
 
 ## Guard
 
-A turn that items start is a turn nobody typed, and a peer wrote its text. The plugin notes each turn whose message starts with the heads-up header (`pre_llm_call`) and blocks every tool call in it (`pre_tool_call`), except the tools named in `HEADS_UP_FREE_TOOLS` (default `read_file`, `search_files` and `mcp__heads_up__publish`). The block message tells the agent to propose the action in its answer, so the owner decides. `HEADS_UP_GUARD=ask` sends those calls to Hermes's approval gate instead, and `HEADS_UP_GUARD=off` turns the guard off.
+A turn that items start is a turn nobody typed, and a peer wrote its text. The plugin notes each turn whose message starts with the heads-up header (`pre_llm_call`) and blocks every tool call in it (`pre_tool_call`), except the tools named in `HEADS_UP_FREE_TOOLS` (default `read_file`, `search_files` and `mcp__heads_up__publish`) and `terminal` commands that `heads-up allowed AGENT` accepts: a plain `heads-up publish`, or one the agent's `allowed_commands` lists (see `docs/agents.md`). The block message tells the agent to propose the action in its answer, so the owner decides. `HEADS_UP_GUARD=ask` sends those calls to Hermes's approval gate instead, and `HEADS_UP_GUARD=off` turns the guard off.
 
 Blocking is the default because an injected turn belongs to the gateway, not to the terminal: the classic CLI paints that turn but does not answer its approval requests, so the call waits for `approvals.timeout` (300 s by default) and is then denied. Use `ask` where something answers the gateway's approvals, such as a messaging platform.
 
