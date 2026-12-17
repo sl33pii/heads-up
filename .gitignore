@@ -1,0 +1,6 @@
+target/
+
+# Private working files
+PROMPT.md
+prompts/
+notes/
