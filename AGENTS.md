@@ -24,7 +24,10 @@ Several sessions may share this checkout. Run `git status` first, and leave chan
 
 Everything tracked, commit messages included, must read as if written by someone with no particular machines. Use invented examples: machines called `laptop` and `server`, made-up facts. Anything taken from a real transcript, config, machine or network goes in `notes/`, which git ignores.
 
-Run `git config core.hooksPath .githooks` once per clone. The hooks then block a commit whose added lines or message match `notes/private-terms.txt` (one extended regex per line). When one blocks you, reword the text. The list only knows the terms someone thought of, so read the staged diff too.
+Once per clone, install [gitleaks](https://github.com/gitleaks/gitleaks#installing) and run `git config core.hooksPath .githooks`. The hooks scan each commit's added lines and message, and `./check` scans uncommitted work, for two things:
+
+- **Secrets:** gitleaks with its default rules; `./check` also scans the history. A real secret that reached a commit is compromised, so tell the maintainer to revoke it. For an invented one in a test or example, put `gitleaks:allow` in a comment on its line.
+- **Private terms:** `notes/private-terms.txt`, one extended regex per line. Reword the text that matched. The list only knows the terms someone thought of, so read the staged diff too.
 
 ## How the delivery prototype fits together
 

@@ -1,2 +1,4 @@
 #!/bin/sh
+set -e
 git diff --cached --no-color --no-ext-diff --no-renames --text | "$(dirname "$0")/block-private-terms"
+gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level warn

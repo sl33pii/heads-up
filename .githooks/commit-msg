@@ -1,2 +1,4 @@
 #!/bin/sh
+set -e
 grep -v '^#' "$1" | sed 's/^/+/' | "$(dirname "$0")/block-private-terms"
+gitleaks stdin --redact --verbose --no-banner --log-level warn < "$1"

@@ -5,7 +5,12 @@ cd "$(dirname "$0")"
 cargo build --locked --manifest-path prototypes/delivery/Cargo.toml
 python3 prototypes/delivery/check.py
 
-git diff HEAD --no-color --no-ext-diff --no-renames --text | .githooks/block-private-terms
-git ls-files --others --exclude-standard -z | xargs -0 -r grep -HI '' | sed 's/^/+/' | .githooks/block-private-terms
+uncommitted() {
+    git diff HEAD --no-color --no-ext-diff --no-renames --text
+    git ls-files --others --exclude-standard -z | xargs -0 -r grep -HI '' | sed 's/^/+/'
+}
+uncommitted | .githooks/block-private-terms
+uncommitted | gitleaks stdin --redact --verbose --no-banner --log-level warn
+gitleaks git --redact --verbose --no-banner --log-level warn
 
 echo "check: ok"
