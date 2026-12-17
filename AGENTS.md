@@ -31,7 +31,7 @@ Once per clone, install [gitleaks](https://github.com/gitleaks/gitleaks#installi
 
 ## How the delivery prototype fits together
 
-The prototypes are listed in `README.md`; `check` builds and tests `delivery`, `adapters`, `connect` (through `lan-check`, which needs unprivileged user namespaces) and `datamodel`. The library versions `connect-iroh`, `connect-libp2p` and `connect-zenoh` are one-off comparisons and stay out of `check`.
+The product is the `heads-up` binary at the root (`src/`), with agent adapters in `adapters/` and tests in `tests/`. `check` builds it, runs `tests/*.py`, and runs `prototypes/lan-check` on it; `lan-check`, `tests/commands_check.py`, `tests/node_check.py` and `tests/facts_check.py` need unprivileged user namespaces. The prototypes are listed in `README.md`; `check` still tests `delivery`, `adapters` and `datamodel`, and `connect` is superseded by the root crate. The library versions `connect-iroh`, `connect-libp2p` and `connect-zenoh` are one-off comparisons and stay out of `check`.
 
 In `prototypes/delivery`, a message goes through three steps, whichever command carries it:
 

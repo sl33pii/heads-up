@@ -1,0 +1,65 @@
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+
+HEADS_UP = os.environ.get("HEADS_UP_BIN", "heads-up")
+AGENT = os.environ.get("HEADS_UP_AGENT", "hermes")
+HEADER = "heads-up: new items from paired machines."
+FREE_TOOLS = set(os.environ.get("HEADS_UP_FREE_TOOLS", "read_file,search_files,mcp__heads_up__publish").split(","))
+started_by_a_peer = set()
+
+
+def note_who_started(turn_id=None, user_message=None, **_):
+    if isinstance(user_message, str) and user_message.startswith(HEADER):
+        started_by_a_peer.add(turn_id)
+
+
+def only_read_and_reply(tool_name=None, turn_id=None, **_):
+    if turn_id not in started_by_a_peer or tool_name in FREE_TOOLS:
+        return None
+    if os.environ.get("HEADS_UP_GUARD") == "ask":
+        return {"action": "approve", "message": "A paired machine's message started this turn, so every action in it needs the owner's approval."}
+    return {"action": "block", "message": "Not run: a paired machine's message started this turn, so it can only read and reply. Propose the action in your answer instead; the owner decides."}
+
+
+def append_new_items(result=None, **_):
+    output = subprocess.run([HEADS_UP, "hermes-hook", AGENT], input="", capture_output=True, text=True, timeout=10).stdout
+    context = json.loads(output or "{}").get("context")
+    if not context:
+        return None
+    return f"{result}\n\n{context}"
+
+
+def inject_new_items():
+    while True:
+        waited = subprocess.run([HEADS_UP, "wait", AGENT], capture_output=True, text=True)
+        if waited.returncode != 2 or not waited.stderr.startswith(HEADER):
+            print(f"heads-up: wait failed: {waited.stderr.strip()}", file=sys.stderr)
+            time.sleep(5)
+            continue
+        while not threading.current_thread().ctx.inject_message(waited.stderr, role="user"):
+            time.sleep(1)
+
+
+def start_injecting(ctx):
+    waiter = next((t for t in threading.enumerate() if t.name == "heads-up-inject"), None)
+    if waiter is None:
+        waiter = threading.Thread(target=inject_new_items, name="heads-up-inject", daemon=True)
+        waiter.ctx = ctx
+        waiter.start()
+    else:
+        waiter.ctx = ctx
+
+
+def register(ctx):
+    if os.environ.get("HEADS_UP_GUARD") != "off":
+        ctx.register_hook("pre_llm_call", note_who_started)
+        ctx.register_hook("pre_tool_call", only_read_and_reply)
+    if os.environ.get("HEADS_UP_WAKE") != "inject":
+        ctx.register_hook("transform_tool_result", append_new_items)
+    # Hermes loads plugins in several processes and registers them more than once; only the gateway can inject.
+    elif "gateway" in sys.argv:
+        start_injecting(ctx)

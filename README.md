@@ -13,11 +13,17 @@ If you use more than one model or agent, on more than one machine, each of them 
 
 ## Status
 
-Early: there is nothing to install yet. The code so far is throwaway prototypes, each answering one design question:
+Early. The `heads-up` program in this folder works between two machines on one network, with Claude Code, Hermes Agent, any MCP client, and any other agent through a command you configure. Each fact carries what it replaces, so agents get the current value, and when two machines change one fact without seeing each other, that fact is held until you pick or a rule you set decides.
+
+- [Install and pair two machines](docs/install.md)
+- [How it works](docs/how-it-works.md): the path of one message
+- [Protocol](docs/protocol.md)
+- [Connect an agent](docs/agents.md), or write an adapter for a new one
+- [Threat model](docs/threat-model.md)
+
+The prototypes that settled the design are in [prototypes](prototypes):
 
 - [delivery](prototypes/delivery): ways to get a message into an agent session that is already open.
-- [connect](prototypes/connect): finding other machines on the LAN, approving them, and keeping a copy of their logs over an encrypted connection. [connect-iroh](prototypes/connect-iroh), [connect-libp2p](prototypes/connect-libp2p) and [connect-zenoh](prototypes/connect-zenoh) do the same on libraries, for comparison, and [lan-check](prototypes/lan-check) runs the same checks on all four. They share [one contract](prototypes/node-contract.md).
+- [connect](prototypes/connect): finding other machines on the LAN, approving them, and keeping a copy of their logs over an encrypted connection. The program now uses this code. [connect-iroh](prototypes/connect-iroh), [connect-libp2p](prototypes/connect-libp2p) and [connect-zenoh](prototypes/connect-zenoh) do the same on libraries, for comparison, and [lan-check](prototypes/lan-check) runs the same checks on all of them. They share [one contract](prototypes/node-contract.md).
 - [datamodel](prototypes/datamodel): a log per machine against a current-state record, conflicts between machines, and how to store the log.
 - [adapters](prototypes/adapters): one item, unchanged, handed to different agents by commands the owner configures.
-
-[docs/threat-model.md](docs/threat-model.md) lists who could attack and what stops them.

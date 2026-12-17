@@ -1,0 +1,167 @@
+import json, os, shutil, signal, subprocess as sp, sys, tempfile, threading, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HEADS_UP = os.environ.get("HEADS_UP_BIN", f"{ROOT}/target/debug/heads-up")
+
+if os.environ.get("NODE_CHECK_INSIDE") != "1":
+    env = dict(os.environ, NODE_CHECK_INSIDE="1")
+    sys.exit(sp.run(["unshare", "-r", "-n", "-m", sys.executable, os.path.abspath(__file__)], env=env).returncode)
+
+
+def ip(*args):
+    sp.run(["ip", *args], check=True)
+
+
+sp.run(["mount", "-t", "tmpfs", "tmpfs", "/run"], check=True)
+os.makedirs("/run/netns")
+ip("link", "add", "br0", "type", "bridge")
+ip("link", "set", "br0", "up")
+for name, address in [("laptop", "10.9.0.10"), ("server", "10.9.0.11")]:
+    ip("netns", "add", name)
+    ip("link", "add", f"v{name}", "type", "veth", "peer", "name", "en", "netns", name)
+    ip("link", "set", f"v{name}", "master", "br0", "up")
+    ip("-n", name, "link", "set", "lo", "up")
+    ip("-n", name, "link", "set", "en", "up")
+    ip("-n", name, "addr", "add", f"{address}/24", "dev", "en")
+    ip("-n", name, "route", "replace", "default", "via", "10.9.0.254", "dev", "en", "onlink")
+
+WORK = tempfile.mkdtemp()
+processes = []
+
+
+def heads_up(home, *args):
+    done = sp.run([HEADS_UP, "--home", home, *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def new_machine(name):
+    home = f"{WORK}/{name}"
+    return home, heads_up(home, "init", name)
+
+
+homes = [new_machine("a"), new_machine("b")]
+(laptop_home, laptop_id), (server_home, server_id) = sorted(homes, key=lambda home: home[1])
+heads_up(laptop_home, "approve", server_id, "server")
+heads_up(server_home, "approve", laptop_id, "laptop")
+
+
+def item(text):
+    return {"stated_at": "2026-01-05T10:00:00Z", "by": "laptop", "topic": "t1", "kind": "fact", "replaces": [], "text": text}
+
+
+def line(seq, text):
+    return json.dumps({"from": laptop_id, "seq": seq, "item": item(text)}) + "\n"
+
+
+def write_log(text):
+    path = f"{laptop_home}/log.jsonl"
+    with open(f"{path}.new", "w") as f:
+        f.write(text)
+    os.replace(f"{path}.new", path)
+
+
+class Running:
+    def __init__(self, namespace, home):
+        self.events = []
+        self.cv = threading.Condition()
+        self.process = sp.Popen(["ip", "netns", "exec", namespace, HEADS_UP, "--home", home, "run"],
+                                stdout=sp.PIPE, stderr=sp.DEVNULL, text=True, start_new_session=True)
+        processes.append(self.process)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for text in self.process.stdout:
+            with self.cv:
+                self.events.append(json.loads(text))
+                self.cv.notify_all()
+
+    def wait(self, matches, timeout=15, since=0):
+        deadline = time.time() + timeout
+        with self.cv:
+            while True:
+                for index in range(since, len(self.events)):
+                    if matches(self.events[index]):
+                        return index
+                if time.time() >= deadline:
+                    raise AssertionError(f"no matching event in {timeout} s; saw {self.events[since:]}")
+                self.cv.wait(deadline - time.time())
+
+    def stop(self):
+        os.killpg(self.process.pid, signal.SIGKILL)
+        self.process.wait()
+
+
+def kind(name, **fields):
+    return lambda event: event.get("event") == name and all(event.get(key) == value for key, value in fields.items())
+
+
+first, second = line(1, "the laptop sends temperature 0.2"), line(1, "the laptop sends temperature 0.9")
+write_log(first + second)
+blocked = f"{server_home}/blocked/{laptop_id}"
+copy = f"{server_home}/peers/{laptop_id}.jsonl"
+
+try:
+    server = Running("server", server_home)
+    laptop = Running("laptop", laptop_home)
+
+    found = server.wait(kind("equivocation", peer=laptop_id, seq=1))
+    assert os.path.exists(blocked), "no blocked file"
+    reason = open(blocked).read()
+    assert "seq 1" in reason, reason
+    assert open(copy).read() == first, "the copy is not exactly the first line"
+
+    time.sleep(3)
+    after = server.events[found + 1:]
+    refusals = [e for e in after if e["event"] == "refused"]
+    assert refusals, f"laptop was never refused after the block: {after}"
+    assert all(e["reason"] == "blocked" and e["peer"] == laptop_id and e["file"] == blocked for e in refusals), refusals
+    assert not [e for e in after if e["event"] == "connected"], f"connected after the block: {after}"
+    assert open(copy).read() == first
+
+    write_log(first + line(2, "the laptop now sends temperature 0.5"))
+    mark = len(server.events)
+    os.remove(blocked)
+    server.wait(kind("connected", peer=laptop_id), since=mark)
+    server.wait(kind("received", seq=2, **{"from": laptop_id}), since=mark)
+    assert open(copy).read() == first + line(2, "the laptop now sends temperature 0.5")
+
+    laptop.stop()
+    mark = len(server.events)
+    laptop = Running("laptop", laptop_home)
+    server.wait(kind("connected", peer=laptop_id), since=mark)
+    time.sleep(3)
+    assert not [e for e in server.events[mark:] if e["event"] in ("equivocation", "refused")], server.events[mark:]
+    assert not os.path.exists(blocked), "an honest laptop was blocked"
+    assert not [e for e in server.events[mark:] if e["event"] == "received"]
+
+    laptop.stop()
+    server.stop()
+    chain = "".join(
+        json.dumps({"from": laptop_id, "seq": seq, "item": dict(item(f"value {seq}"), key="temp", replaces=[{"from": laptop_id, "seq": seq - 1}] if seq > 3 else [])}) + "\n"
+        for seq in range(3, 2003))
+    write_log(first + line(2, "the laptop now sends temperature 0.5") + chain)
+    config_path = f"{server_home}/config.json"
+    config = json.load(open(config_path))
+    config["agents"] = {"reader": {}}
+    json.dump(config, open(config_path, "w"))
+    os.makedirs(f"{server_home}/bookmarks/reader", exist_ok=True)
+    open(f"{server_home}/bookmarks/reader/{laptop_id}", "w").write("2")
+    server = Running("server", server_home)
+    waiter = sp.Popen([HEADS_UP, "--home", server_home, "wait", "reader"], stdout=sp.DEVNULL, stderr=sp.PIPE, text=True, start_new_session=True)
+    processes.append(waiter)
+    laptop = Running("laptop", laptop_home)
+    server.wait(kind("caught-up", peer=laptop_id, seq=2002), timeout=60)
+    _, woken = waiter.communicate(timeout=10)
+    assert waiter.returncode == 2, woken
+    values = [text for text in woken.splitlines() if text.startswith("value ")]
+    assert values == ["value 2002"], f"the agent saw a fact from the middle of the catch-up: {values}"
+    assert os.listdir(f"{server_home}/catching-up") == []
+finally:
+    for process in processes:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    shutil.rmtree(WORK, ignore_errors=True)
+
+print("node: ok")

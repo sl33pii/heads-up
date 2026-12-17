@@ -1,0 +1,94 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+
+use serde::{Deserialize, Serialize};
+
+use crate::home::Home;
+
+#[derive(Serialize, Deserialize)]
+pub struct Config {
+    pub name: String,
+    #[serde(default)]
+    pub agents: BTreeMap<String, Agent>,
+    #[serde(default, skip_serializing_if = "Rules::is_empty")]
+    pub rules: Rules,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+pub struct Rules {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub topics: BTreeMap<String, String>,
+}
+
+impl Rules {
+    pub fn is_empty(&self) -> bool {
+        self.default.is_none() && self.topics.is_empty()
+    }
+
+    pub fn winner_for(&self, topic: &str) -> Vec<&String> {
+        self.topics.get(topic).into_iter().chain(self.default.as_ref()).collect()
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Agent {
+    #[serde(default = "everything")]
+    pub topics: Vec<String>,
+    #[serde(default = "everything")]
+    pub machines: Vec<String>,
+    #[serde(default = "default_max_chars")]
+    pub max_chars: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<Vec<String>>,
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_secs: u64,
+    #[serde(default = "default_min_wake_gap_secs")]
+    pub min_wake_gap_secs: u64,
+}
+
+fn everything() -> Vec<String> {
+    vec!["*".to_string()]
+}
+
+fn default_max_chars() -> usize {
+    4000
+}
+
+fn default_timeout_secs() -> u64 {
+    600
+}
+
+fn default_min_wake_gap_secs() -> u64 {
+    10
+}
+
+impl Agent {
+    pub fn wants_topic(&self, topic: &str) -> bool {
+        self.topics.iter().any(|wanted| wanted == "*" || wanted == topic)
+    }
+
+    pub fn wants_machine(&self, name: &str) -> bool {
+        self.machines.iter().any(|wanted| wanted == "*" || wanted == name)
+    }
+}
+
+pub fn load(home: &Home) -> io::Result<Config> {
+    let text = fs::read_to_string(home.config())
+        .map_err(|error| io::Error::other(format!("cannot read {}: {error}; run `heads-up init` first", home.config().display())))?;
+    serde_json::from_str(&text).map_err(|error| io::Error::other(format!("{} is not valid: {error}", home.config().display())))
+}
+
+pub fn create(home: &Home, name: &str) -> io::Result<()> {
+    if home.config().exists() {
+        return Ok(());
+    }
+    let config = Config { name: name.to_string(), agents: BTreeMap::new(), rules: Rules::default() };
+    fs::write(home.config(), serde_json::to_string_pretty(&config)? + "\n")
+}
+
+pub fn agent<'a>(config: &'a Config, name: &str) -> io::Result<&'a Agent> {
+    config.agents.get(name).ok_or_else(|| io::Error::other(format!("no agent called {name:?} in the config")))
+}

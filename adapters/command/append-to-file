@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+file=$1
+keep=${2:-20}
+begin='<!-- heads-up:begin -->'
+end='<!-- heads-up:end -->'
+line=$(jq -r '"- \(.item.stated_at) \(.item.by), \(.item.topic): \(.item.text | gsub("\n"; " ") | gsub("<!--|-->"; ""))"')
+touch "$file"
+section=$(mktemp)
+updated=$(mktemp)
+trap 'rm -f "$section" "$updated"' EXIT
+{
+  awk -v begin="$begin" -v end="$end" '$0 == end {inside = 0} inside {print} $0 == begin {inside = 1}' "$file"
+  printf '%s\n' "$line"
+} | tail -n "$keep" > "$section"
+awk -v begin="$begin" -v end="$end" -v section="$section" '
+  $0 == begin {print; while ((getline row < section) > 0) print row; inside = 1; found = 1; next}
+  $0 == end {inside = 0}
+  !inside {print}
+  END {if (!found) {print begin; while ((getline row < section) > 0) print row; print end}}
+' "$file" > "$updated"
+cat "$updated" > "$file"

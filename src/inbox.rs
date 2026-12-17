@@ -1,0 +1,92 @@
+use std::collections::BTreeMap;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::json;
+
+use crate::config::{self, Config};
+use crate::facts::Facts;
+use crate::home::Home;
+use crate::item::{self, Entry};
+use crate::log;
+use crate::peers;
+
+const CATCH_UP_LIMIT: Duration = Duration::from_secs(30);
+
+pub struct Pending {
+    pub entry: Entry,
+    pub line: String,
+}
+
+struct Source {
+    id: String,
+    name: String,
+    log: PathBuf,
+}
+
+pub fn pending(home: &Home, config: &Config, own_id: &str, agent_name: &str) -> io::Result<Vec<Pending>> {
+    let agent = config::agent(config, agent_name)?;
+    let own_voice = format!("{agent_name} on {}", config.name);
+    if catching_up(home) {
+        return Ok(Vec::new());
+    }
+    let facts = Facts::load(home, own_id);
+    let mut found = Vec::new();
+    for source in sources(home, config, own_id) {
+        if !agent.wants_machine(&source.name) {
+            continue;
+        }
+        let after = bookmark(home, agent_name, &source.id);
+        for line in log::lines(&source.log) {
+            let Ok(entry) = item::parse_entry(&line) else { continue };
+            let wanted = entry.seq > after && entry.from == source.id && agent.wants_topic(&entry.item.topic) && entry.item.by != own_voice;
+            if wanted && !facts.is_replaced(&entry) {
+                found.push(Pending { entry, line });
+            }
+        }
+    }
+    Ok(found)
+}
+
+pub fn mark_delivered(home: &Home, agent_name: &str, entries: &[Entry], method: &str) -> io::Result<()> {
+    let mut newest: BTreeMap<&str, u64> = BTreeMap::new();
+    for entry in entries {
+        let seq = newest.entry(&entry.from).or_insert(0);
+        *seq = (*seq).max(entry.seq);
+    }
+    for (source, seq) in newest {
+        let path = home.bookmark(agent_name, source);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, seq.to_string())?;
+    }
+    let mut record = OpenOptions::new().create(true).append(true).open(home.deliveries())?;
+    let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
+    for entry in entries {
+        writeln!(record, "{}", json!({"ms": ms, "agent": agent_name, "method": method, "from": entry.from, "seq": entry.seq}))?;
+    }
+    Ok(())
+}
+
+pub fn name_of_source(home: &Home, config: &Config, own_id: &str, id: &str) -> String {
+    if id == own_id { config.name.clone() } else { peers::name_of(home, id) }
+}
+
+fn sources(home: &Home, config: &Config, own_id: &str) -> Vec<Source> {
+    let own = Source { id: own_id.to_string(), name: config.name.clone(), log: home.own_log() };
+    let paired = peers::approved(home).into_iter().map(|peer| Source { log: home.copy_of(&peer.id), id: peer.id, name: peer.name });
+    std::iter::once(own).chain(paired).collect()
+}
+
+fn catching_up(home: &Home) -> bool {
+    let Ok(markers) = fs::read_dir(home.catching_up_folder()) else { return false };
+    markers.flatten().any(|marker| {
+        let age = marker.metadata().and_then(|meta| meta.modified()).ok().and_then(|modified| modified.elapsed().ok());
+        age.is_some_and(|age| age < CATCH_UP_LIMIT)
+    })
+}
+
+fn bookmark(home: &Home, agent_name: &str, source: &str) -> u64 {
+    fs::read_to_string(home.bookmark(agent_name, source)).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(0)
+}

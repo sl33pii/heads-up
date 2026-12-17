@@ -2,12 +2,18 @@
 set -eu
 cd "$(dirname "$0")"
 
+cargo build --locked
+python3 tests/deliver_check.py
+python3 tests/commands_check.py
+python3 tests/node_check.py
+python3 tests/facts_check.py
+cargo build --locked --release
+python3 prototypes/lan-check/check.py target/release/heads-up "$(mktemp -d)"
+
 cargo build --locked --manifest-path prototypes/delivery/Cargo.toml
 python3 prototypes/delivery/check.py
 cargo build --locked --manifest-path prototypes/adapters/Cargo.toml
 python3 prototypes/adapters/check.py
-cargo build --locked --release --manifest-path prototypes/connect/Cargo.toml
-python3 prototypes/lan-check/check.py prototypes/connect/target/release/node "$(mktemp -d)"
 cargo run --locked --release --manifest-path prototypes/datamodel/Cargo.toml -- models > /dev/null
 
 uncommitted() {

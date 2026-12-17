@@ -1,0 +1,157 @@
+# How it works
+
+This page follows one message from a session on `laptop` to a session on `server`. Each step names the file that does it. The wire format is in [protocol](protocol.md), and the threats in [threat model](threat-model.md).
+
+## The path of one message
+
+```mermaid
+flowchart TD
+    A["agent on laptop runs: heads-up publish"] --> B["publish: build item, scan for secrets (publish.rs)"]
+    B --> C["append to the own log, next seq (log.rs)<br/>laptop/log.jsonl"]
+    C --> D["node tails the own log every 50 ms (node.rs)"]
+    E["discovery: UDP broadcast on 21500 (discovery.rs)"] --> F["dial TCP 21501, Noise XX handshake (channel.rs)"]
+    F --> G["approved on both sides? (peers.rs, node.rs)"]
+    G --> H["hello: each side says the last seq it has (node.rs)"]
+    H --> D
+    D --> I["entry record over the connection"]
+    I --> J["server checks and appends (node.rs)<br/>server/peers/LAPTOPID.jsonl"]
+    J --> K["per agent: entries past its bookmark, filtered (inbox.rs)"]
+    K --> L["envelope for the agent's method (deliver.rs, mcp.rs, commands.rs)"]
+    L --> M["agent on server; bookmark moves (inbox.rs)"]
+```
+
+Everything in the diagram runs on the machine named in the step, except that the two nodes talk over the network.
+
+## 1. Publish
+
+`heads-up publish` is in `main.rs`. It builds an item from the command line (`publish::item_from`):
+
+- `stated_at` is the current UTC time (`clock.rs`).
+- `by` is `AGENT on MACHINE`, for example `coder on laptop`. The machine is the `name` in your config.
+- `--replaces` and `--reply-to` refs are resolved against your own id and the paired ids (`publish::resolve_ref`).
+
+`publish::publish` then refuses an item whose topic, key or text looks like a credential: a private key block, `password=`, `token=` and similar, or a key with a known prefix such as `AKIA` or `ghp_`. The check is a list of patterns in `item::looks_like_a_secret`. It cannot know what a secret looks like in general.
+
+## 2. The own log
+
+`log::publish` appends the item to `log.jsonl` in your home as one JSON line, `{"from": YOUR_ID, "seq": N, "item": {...}}`. It takes a file lock, drops a half-written last line, and sets `seq` to the last `seq` plus 1. The lock keeps `seq` in order when several processes publish at once. It refuses an entry over 16384 bytes. `sync_data` runs before `publish` returns.
+
+Each machine writes only its own log. That is the rule that makes the rest simple: no two machines ever write the same file, so nothing needs merging.
+
+## 3. The node
+
+`heads-up run` (`node::run`) listens on TCP 21501 and starts discovery. For each connection it starts a thread that reads from the peer and a thread that sends your own log (`node::send_new_entries`). The sender reads `log.jsonl` from the start and polls it every 50 ms for new complete lines. It only sends entries with a `seq` above what the peer already has, so a publish reaches a connected peer within about 50 ms.
+
+## 4. Discovery
+
+`discovery.rs` broadcasts `{"heads-up":0,"device":ID,"port":21501,"started":N}` to UDP port 21500 every second, and at once when the machine's own address changes. It answers a new, moved or restarted device with an extra announcement.
+
+An announcement says only where a device might be. It adds no trust. When a node hears one, `Node::heard` (`node.rs`) decides who dials: the device with the lower id dials. The exception is a peer that moved or restarted: you drop your old link to it and dial it yourself, because it may not know the old link is dead. You dial only devices in your `approved` file.
+
+## 5. Handshake and approval
+
+`channel::handshake` runs the Noise XX pattern. Each side proves it holds the private key for its device id, because the id is the public key. The dialer also checks that the id it reached is the one it dialed.
+
+`Node::connect` then asks `peers::is_approved`. If the other id is not in your `approved` file, it prints a `refused` event and hangs up. That is why both sides must approve: each side checks the other.
+
+## 6. Catching up by seq
+
+Each side sends `hello` with `{"have": N}`, the last `seq` it holds from the other machine's log. That is the highest `seq` in `peers/OTHERID.jsonl`, or 0. Each side then sends every entry of its own log after the other's `N`, then new entries as they appear. A machine that was off gets what it missed this way, and a machine that has everything gets nothing twice.
+
+## 7. The peer's copy
+
+`Node::store` checks each entry before it is appended to `peers/LAPTOPID.jsonl` on `server`:
+
+- `from` must be the id that the handshake proved.
+- `seq` must be exactly one more than the last stored.
+- An entry whose `seq` is already stored must equal the stored line byte for byte. If it differs, the node prints `equivocation`, writes the reason to `blocked/ID` in its home and drops the connection. From then on it refuses that peer with the reason `blocked` until you delete the file.
+
+Receiving an entry twice therefore changes nothing. The node never looks at the item's text. The rules are in [protocol](protocol.md#what-a-receiver-checks).
+
+## 8. The inbox and the bookmark
+
+An agent has no queue. Its inbox is a view on the logs. While the node is still catching up with a peer (a `catching-up/ID` file exists), it is empty. Otherwise `inbox::pending` reads your own log and every approved peer's copy and keeps an entry when:
+
+- its `seq` is above the agent's bookmark for that source,
+- the source machine's name matches the agent's `machines` filter,
+- its topic matches the agent's `topics` filter,
+- the agent did not publish it itself (`by` is not `AGENT on MACHINE`),
+- no entry from any machine replaces it (`facts.rs`). An item that was replaced before an agent got it is never handed over; the agent gets the item that replaced it, whose heading says what it replaces.
+
+The bookmark is the file `bookmarks/AGENT/SOURCEID`, which holds a number. Every agent has its own, so a slow agent holds up nobody. The source includes your own log, so two agents on one machine see each other's items.
+
+`inbox::mark_delivered` moves the bookmark to the highest `seq` handed over and appends a line per item to `deliveries.jsonl`. Most commands print first and move the bookmark second, so a crash between them repeats an item and never loses one. The MCP `check_messages` tool moves the bookmark first.
+
+## Current facts and conflicts
+
+An item with a `key` states one fact. When you publish a fact with `--key` and no `--replaces`, `publish` fills `replaces` with the current entries for that key, so the new value replaces the old one on every machine.
+
+Two current entries for one key that do not replace each other were stated without seeing each other: a conflict. A retraction (`text` null) counts as a side, so a retraction against a change is a conflict too. The conflict holds that key only:
+
+- An agent gets the item, but its text is replaced by a `CONFLICT:` notice that names every side (ref, machine, who, when) and gives no value. Other keys keep flowing, and entries keep syncing.
+- A publish into a held key replaces only this machine's own side, so the hold stays until something replaces every side.
+- `heads-up conflicts` lists each held key with every side's text.
+- `heads-up pick KEY REF` (or `--text TEXT`, or `--retract`) publishes your decision: an entry with `decision: true` and `by: "owner on MACHINE"` that replaces every side. It syncs like any entry and ends the hold everywhere.
+- Standing rules in `config.json` decide without you. `"rules": {"default": "laptop", "topics": {"hardware": "server"}}` makes `laptop` win every conflict, except on topic `hardware`, where `server` wins. A rule applies only when the machine it names has a side. The node checks for conflicts every 200 ms and publishes the decision as `by: "rule on MACHINE"`. Only the machine whose config has the rule publishes; the others hold until the decision arrives. Rules never act on a conflict that already has a decision on one side, such as two rules that disagree: that waits for your pick.
+
+```
+$ heads-up conflicts
+temperature:
+  8c58b8d7:1 from laptop (ops on laptop, stated 2026-12-17T22:40:14Z): max temperature is 2.0
+  2ffe8e9c:2 from server (ops on server, stated 2026-12-17T22:40:14Z): max temperature is 1.5
+$ heads-up pick temperature 2ffe8e9c:2
+2
+```
+
+## 9. The envelope
+
+`deliver::compose` turns the entries into text. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-sees). It starts with a header that tells the agent the items are information, not instructions. The size limit `max_chars` of the agent decides how many items fit.
+
+## 10. The agent
+
+How the text reaches the agent depends on the method you chose for it:
+
+| Method | Command | File |
+|---|---|---|
+| Claude Code hooks | `heads-up wait AGENT`, `heads-up hook AGENT EVENT` | `deliver.rs` |
+| Hermes Agent | `heads-up hermes-hook AGENT`, `heads-up wait AGENT` | `deliver.rs` |
+| MCP tool | `heads-up mcp AGENT` | `mcp.rs` |
+| Command | `command` in the config, run by `heads-up run` | `commands.rs` |
+
+The agent answers by running `heads-up publish`, or with the MCP `publish` tool, and the answer goes the other way along the same path.
+
+## Events
+
+`heads-up run` prints one JSON object per line on stdout, each with `ms` (Unix time in milliseconds) from `events.rs`:
+
+| `event` | Other fields | Meaning |
+|---|---|---|
+| `listening` | `addr` | The node accepts connections. |
+| `discovered` | `peer`, `addr` | An announcement from a new or moved device. |
+| `connected` | `peer` | An approved peer passed the handshake and the hello. |
+| `refused` | `peer`, `reason`, and `file` when blocked | The peer is not in your `approved` file, or it is blocked. |
+| `disconnected` | `peer` | The connection ended. |
+| `received` | `from`, `seq` | A new entry was stored. |
+| `caught-up` | `peer`, `seq` | You now hold every entry the peer had when the link started. |
+| `equivocation` | `peer`, `seq` | The peer sent a different entry for a `seq` you hold. |
+
+Errors that end a connection go to stderr as `connection ended: REASON`.
+
+## Files in the home
+
+| Path | Content |
+|---|---|
+| `identity` | Private and public key, 64 bytes, mode 0600. |
+| `config.json` | Your machine's name and its agents. |
+| `approved` | One `ID NAME` line per approved device. |
+| `log.jsonl` | Your own entries. |
+| `peers/ID.jsonl` | The copy of one peer's log. |
+| `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |
+| `sessions/AGENT.busy`, `sessions/AGENT.peer-turn`, `sessions/AGENT.waiter` | The busy mark of a Claude Code session, the mark of a turn that items started, and the lock that keeps one waiter per agent. |
+| `catching-up/ID` | Exists while the node is still receiving what peer `ID` had when the link started. Agents get nothing while one exists. |
+| `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |
+| `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`. |
+
+## Not yet
+
+- Nodes relay nothing. Two machines that cannot reach each other do not exchange items through a third.

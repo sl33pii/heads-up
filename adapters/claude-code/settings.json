@@ -1,0 +1,54 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "heads-up hook coder SessionStart"
+          },
+          {
+            "type": "command",
+            "command": "heads-up wait coder",
+            "asyncRewake": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "heads-up hook coder UserPromptSubmit"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "heads-up hook coder PreToolUse"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "heads-up hook coder Stop"
+          },
+          {
+            "type": "command",
+            "command": "heads-up wait coder",
+            "asyncRewake": true
+          }
+        ]
+      }
+    ]
+  }
+}

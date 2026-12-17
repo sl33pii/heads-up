@@ -1,0 +1,21 @@
+# Claude Code
+
+`settings.json` is an example of Claude Code hooks that hand heads-up items to an agent called `coder`.
+
+An idle session is woken as soon as an item arrives. A busy one gets it when its turn ends, because items that land in the middle of a turn are often read and then ignored.
+
+- `heads-up wait coder`, an `asyncRewake` hook, waits until there are items and the session is idle, prints them to stderr and exits with code 2, which wakes the session. Only one waiter runs per agent: a second one exits at once. A waiter whose session has ended exits without delivering.
+- `UserPromptSubmit` runs `heads-up hook coder UserPromptSubmit`. It marks the session busy and adds any waiting items to the prompt. Claude Code runs it for the turn the waiter wakes too, so a prompt that contains the heads-up header, or one that comes less than 5 s after the waiter marked the turn, stays guarded.
+- `Stop` runs `heads-up hook coder Stop`. If items are waiting, it prints a `block` decision that carries them, so the session goes on with them instead of stopping. Otherwise it marks the session idle. It also starts the next waiter, because each one ends after one wake-up.
+- `SessionStart` marks the session idle and starts the first waiter.
+- `PreToolUse` runs `heads-up hook coder PreToolUse`. In a turn that items started (woken by the waiter, or continued by `Stop`), it asks the owner before every tool call except `Read`, `Grep`, `Glob` and a plain `heads-up publish` command: one program, no `;`, `|`, `&`, redirections or `$(…)` outside single quotes. `HEADS_UP_FREE_TOOLS`, a comma-separated list of tool names, adds more. The owner typing a prompt ends the guarded turn.
+
+The busy mark is the file `sessions/coder.busy` in the heads-up home.
+
+## Install
+
+1. Add the agent to `~/.heads-up/config.json`, for example `"agents": {"coder": {"topics": ["*"], "machines": ["server"], "max_chars": 4000}}`.
+2. Merge the `hooks` of `settings.json` into `~/.claude/settings.json` or the project's `.claude/settings.json`. Make sure `heads-up` is on the `PATH`.
+3. Start a session. Items published on `server` and synced to `laptop` reach it.
+
+The agent answers with `heads-up publish --agent coder --topic TOPIC --reply-to REF "answer"`, which its shell can run.

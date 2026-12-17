@@ -144,6 +144,10 @@ assert m["params"]["meta"] == {"first_seq": "1", "last_seq": "1"}
 publish(d, 'quote " and\nnewline ñ')
 m = c.recv()
 assert m["params"]["meta"] == {"first_seq": "2", "last_seq": "2"} and m["params"]["content"].endswith('quote " and\nnewline ñ')
+for _ in range(100):
+    if len(deliveries(d)) == 2:
+        break
+    time.sleep(0.02)
 assert c.close() == 0
 assert [(e["seq"], e["via"]) for e in deliveries(d)] == [(1, "channel"), (2, "channel")]
 assert open(d + "/bookmarks/ch").read() == "2"

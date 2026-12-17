@@ -1,0 +1,109 @@
+use std::collections::HashSet;
+use std::io::{self, Write};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::config::{self, Agent};
+use crate::home::Home;
+use crate::inbox::{self, Pending};
+
+const IDLE_POLL: Duration = Duration::from_millis(100);
+const RETRY_AFTER: Duration = Duration::from_secs(1);
+const FINISH_POLL: Duration = Duration::from_millis(10);
+
+pub fn start(home: &Home) -> io::Result<()> {
+    if home.config().exists() {
+        config::load(home)?;
+    }
+    let home = Arc::new(home.clone());
+    thread::spawn(move || watch(home));
+    Ok(())
+}
+
+fn watch(home: Arc<Home>) {
+    let mut running = HashSet::new();
+    loop {
+        if let Ok(config) = config::load(&home) {
+            for (name, agent) in &config.agents {
+                if agent.command.is_some() && running.insert(name.clone()) {
+                    let (home, name) = (home.clone(), name.clone());
+                    thread::spawn(move || serve(&home, &name));
+                }
+            }
+        }
+        thread::sleep(RETRY_AFTER);
+    }
+}
+
+fn serve(home: &Home, name: &str) {
+    let id = crate::own_id(home);
+    loop {
+        let Ok(config) = config::load(home) else {
+            thread::sleep(RETRY_AFTER);
+            continue;
+        };
+        let Some(agent) = config.agents.get(name).filter(|agent| agent.command.is_some()) else {
+            thread::sleep(IDLE_POLL);
+            continue;
+        };
+        for item in inbox::pending(home, &config, &id, name).unwrap_or_default() {
+            if !deliver(home, name, agent, &item) {
+                thread::sleep(RETRY_AFTER);
+                break;
+            }
+        }
+        thread::sleep(IDLE_POLL);
+    }
+}
+
+fn deliver(home: &Home, name: &str, agent: &Agent, item: &Pending) -> bool {
+    let reference = item.entry.reference();
+    if item.line.chars().count() > agent.max_chars {
+        eprintln!("heads-up: {name}: skipped {reference}: {} characters, more than max_chars {}", item.line.chars().count(), agent.max_chars);
+        return mark(home, name, item);
+    }
+    match run(agent, &item.line) {
+        Ok(()) => {
+            eprintln!("heads-up: {name}: delivered {reference}");
+            mark(home, name, item)
+        }
+        Err(reason) => {
+            eprintln!("heads-up: {name}: {reference} failed, trying again: {reason}");
+            false
+        }
+    }
+}
+
+fn mark(home: &Home, name: &str, item: &Pending) -> bool {
+    inbox::mark_delivered(home, name, std::slice::from_ref(&item.entry), "command").is_ok()
+}
+
+fn run(agent: &Agent, line: &str) -> Result<(), String> {
+    let command = agent.command.as_deref().unwrap_or_default();
+    let program = command.first().ok_or("command is empty")?;
+    let mut child = Command::new(program)
+        .args(&command[1..])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("{program}: {error}"))?;
+    let mut stdin = child.stdin.take().expect("stdin was piped");
+    let bytes = format!("{line}\n").into_bytes();
+    let writer = thread::spawn(move || stdin.write_all(&bytes));
+    let deadline = Instant::now() + Duration::from_secs(agent.timeout_secs);
+    let status = loop {
+        match child.try_wait().map_err(|error| error.to_string())? {
+            Some(status) => break status,
+            None if Instant::now() > deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("no exit after {} s", agent.timeout_secs));
+            }
+            None => thread::sleep(FINISH_POLL),
+        }
+    };
+    let _ = writer.join();
+    if status.success() { Ok(()) } else { Err(status.to_string()) }
+}

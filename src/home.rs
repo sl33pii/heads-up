@@ -1,0 +1,75 @@
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone)]
+pub struct Home {
+    root: PathBuf,
+}
+
+impl Home {
+    pub fn open(root: &Path) -> io::Result<Home> {
+        for folder in ["peers", "bookmarks", "sessions", "catching-up"] {
+            fs::create_dir_all(root.join(folder))?;
+        }
+        fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+        Ok(Home { root: root.to_path_buf() })
+    }
+
+    pub fn identity(&self) -> PathBuf {
+        self.root.join("identity")
+    }
+
+    pub fn config(&self) -> PathBuf {
+        self.root.join("config.json")
+    }
+
+    pub fn approved(&self) -> PathBuf {
+        self.root.join("approved")
+    }
+
+    pub fn own_log(&self) -> PathBuf {
+        self.root.join("log.jsonl")
+    }
+
+    pub fn copy_of(&self, peer: &str) -> PathBuf {
+        self.root.join("peers").join(format!("{peer}.jsonl"))
+    }
+
+    pub fn bookmark(&self, agent: &str, source: &str) -> PathBuf {
+        self.root.join("bookmarks").join(agent).join(source)
+    }
+
+    pub fn blocked(&self, peer: &str) -> PathBuf {
+        self.root.join("blocked").join(peer)
+    }
+
+    pub fn catching_up(&self, peer: &str) -> PathBuf {
+        self.root.join("catching-up").join(peer)
+    }
+
+    pub fn catching_up_folder(&self) -> PathBuf {
+        self.root.join("catching-up")
+    }
+
+    pub fn busy(&self, agent: &str) -> PathBuf {
+        self.root.join("sessions").join(format!("{agent}.busy"))
+    }
+
+    pub fn peer_turn(&self, agent: &str) -> PathBuf {
+        self.root.join("sessions").join(format!("{agent}.peer-turn"))
+    }
+
+    pub fn woken(&self, agent: &str) -> PathBuf {
+        self.root.join("sessions").join(format!("{agent}.woken"))
+    }
+
+    pub fn waiter(&self, agent: &str) -> PathBuf {
+        self.root.join("sessions").join(format!("{agent}.waiter"))
+    }
+
+    pub fn deliveries(&self) -> PathBuf {
+        self.root.join("deliveries.jsonl")
+    }
+}
