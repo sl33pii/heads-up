@@ -87,7 +87,28 @@ The ports are fixed. A machine can run one node, because two nodes would both bi
 
     heads-up run
 
-`run` stays in the foreground and prints one JSON line per event on stdout. Errors go to stderr. heads-up ships no service file, so use a terminal multiplexer or your service manager to keep it running.
+`run` stays in the foreground and prints one JSON line per event on stdout. Errors go to stderr.
+
+To keep the node running and start it again after a reboot, run it as a systemd user service. Save this as `~/.config/systemd/user/heads-up.service`, with `ExecStart` pointing at your binary:
+
+    [Unit]
+    Description=heads-up node
+    After=network-online.target
+
+    [Service]
+    ExecStart=%h/.local/bin/heads-up run
+    Restart=on-failure
+
+    [Install]
+    WantedBy=default.target
+
+Then enable it (not run while writing this page; the same settings were tried with `systemd-run --user -p Restart=on-failure`, and a node killed with `kill -9` was restarted and connected again):
+
+    systemctl --user daemon-reload
+    systemctl --user enable --now heads-up.service
+    journalctl --user -u heads-up -f
+
+A user service starts when you log in. On a machine nobody logs in to, `loginctl enable-linger` starts it at boot instead.
 
 Before you approve anything, the nodes see each other and nothing more. This is what `laptop` and `server` print when neither has approved the other:
 
@@ -194,6 +215,6 @@ It prints the two ids, the `seq` of the item, and the events of `server`. The en
 
 ## Not yet
 
-- No service file, installer or release binary.
+- No installer or release binary.
 - No pairing by code or QR: you compare ids by hand.
 - Nodes find each other by UDP broadcast on one network segment only. There is no discovery across routers.
