@@ -289,13 +289,14 @@ try:
     type_line("server", "heads-up wait coder", wait=False)
     time.sleep(0.5)
     type_line("laptop", 'heads-up publish --agent coder --topic deploy "The staging database moved to port 5433."')
+    said = shell_lines("laptop")
     eventually(lambda: prompts("server") == 2, "the waiter on server printing the item")
     type_line("server", f'heads-up publish --agent coder --topic deploy --reply-to {laptop.id[:8]}:1 "Thanks, updated the connection string."')
     type_line("laptop", "heads-up wait coder")
-    picture("send-and-answer.svg", "laptop publishes an item; server's node receives it; the agent on server is given it and answers; laptop is given the answer", [
-        ("laptop", shell_lines("laptop"), 100),
-        ("server: the node", shell_lines("server-run"), 100),
-        ("server: what the agent is given, and the command it answers with", shell_lines("server"), 100),
+    picture("send-and-answer.svg", "laptop publishes an item; the agent on server is given it and answers; the agent on laptop is given the answer", [
+        ("1. laptop: say what changed", said, 100),
+        ("2. server: what the agent there is given, and the command it answers with", shell_lines("server"), 100),
+        ("3. laptop: what the agent there is given", shell_lines("laptop")[len(said):], 100),
     ])
 
     laptop.run("publish", "--agent", "coder", "--topic", "ci", "--key", "ci-python", "CI runs on Python 3.12.")
