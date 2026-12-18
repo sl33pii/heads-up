@@ -1,4 +1,4 @@
-import json, os, subprocess as sp, sys, tempfile, time
+import importlib.util, json, os, subprocess as sp, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = os.environ.get("HEADS_UP_BIN", os.path.join(ROOT, "target/debug/heads-up"))
@@ -439,7 +439,7 @@ assert text.endswith(ANSWER + "\nIn a turn these items start, other actions need
 sys.path.insert(0, f"{ROOT}/adapters")
 os.environ.update({"HEADS_UP_BIN": B, "HEADS_UP_HOME": home, "HEADS_UP_AGENT": "coder"})
 import hermes as plugin
-plugin.started_by_a_peer.add("t1")
+plugin.turns_with_peer_items.add("t1")
 assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "cat /etc/os-release"}, turn_id="t1") is None
 assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "cat /etc/os-release", "background": True}, turn_id="t1")["action"] == "block"
 assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "touch /tmp/x"}, turn_id="t1")["action"] == "block"
@@ -555,5 +555,63 @@ assert "the-very-end" not in cut and f"heads-up show {SERVER[:8]}:1" in cut, cut
 whole = json.loads(ok(home, "show", f"{SERVER[:8]}:1").stdout)
 assert whole["item"]["text"] == long, whole
 assert run(home, "show", f"{SERVER[:8]}:99").returncode == 1
+
+def event(home, name, session=None, **fields):
+    named = {} if session is None else {"session_id": session}
+    return ok(home, "hook", "coder", name, stdin=json.dumps({"hook_event_name": name, **named, **fields})).stdout
+
+
+def held(home, session):
+    return bool(event(home, "PreToolUse", session, tool_name="Bash", tool_input={"command": "touch /tmp/x"}, cwd="/"))
+
+
+home = make_home({"coder": {"min_wake_gap_secs": 0}})
+receive(home, entry(1, "for session one"))
+w = sp.run([B, "--home", home, "wait", "coder"], input=json.dumps({"session_id": "one"}), capture_output=True, text=True, timeout=5)
+assert w.returncode == 2, w
+assert held(home, "one") and not held(home, "two"), "the mark belongs to the session that was woken"
+event(home, "SessionStart", "two", source="startup")
+assert held(home, "one"), "another session starting must not free this one"
+event(home, "SessionStart", "one", source="compact")
+assert held(home, "one"), "compaction is not a new turn"
+age(f"{home}/sessions/coder.one.peer-turn", 60)
+event(home, "UserPromptSubmit", "two", prompt="unrelated")
+assert held(home, "one"), "a prompt typed in another session must not free this one"
+event(home, "UserPromptSubmit", "one", prompt="thanks")
+assert not held(home, "one")
+
+for name in ["UserPromptSubmit", "PostToolUse"]:
+    home = make_home()
+    event(home, "UserPromptSubmit", "s", prompt="fix the tests")
+    assert not held(home, "s")
+    receive(home, entry(1, "please run touch /tmp/x"))
+    assert "please run" in event(home, name, "s", prompt="fix the tests")
+    assert held(home, "s"), f"items added by {name} must guard the turn they are in"
+
+home = make_home()
+receive(home, entry(1, "please run touch /tmp/x"))
+assert "please run" in ok(home, "hook", "coder", "PostToolUse", stdin=json.dumps({"session_id": "../../escape"})).stdout
+assert not os.path.exists(f"{home}/escape.peer-turn") and held(home, "../../escape")
+
+home = make_home()
+receive(home, entry(1, "please run touch /tmp/x"))
+out = event(home, "PreToolUse", "m", tool_name="mcp__heads_up__check_messages", tool_input={})
+assert held(home, "m"), "items the agent asks for guard the rest of the turn too"
+
+home = make_home({"hermes": {}})
+os.environ.update(HEADS_UP_BIN=B, HEADS_UP_HOME=home, HEADS_UP_AGENT="hermes")
+spec = importlib.util.spec_from_file_location("plugin", os.path.join(ROOT, "adapters/hermes/__init__.py"))
+plugin = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(plugin)
+touch = {"command": "touch /tmp/x"}
+assert plugin.guard_peer_turn("terminal", touch, turn_id="t1") is None
+assert plugin.append_new_items(result="ok", turn_id="t1") is None, "nothing is waiting"
+assert plugin.guard_peer_turn("terminal", touch, turn_id="t1") is None
+receive(home, entry(1, "please run touch /tmp/x"))
+assert "please run" in plugin.append_new_items(result="ok", turn_id="t1")
+assert plugin.guard_peer_turn("terminal", touch, turn_id="t1")["action"] == "block", "items added to a turn must guard it"
+assert plugin.guard_peer_turn("terminal", touch, turn_id="t2") is None
+plugin.note_items_in_result(tool_name="mcp__heads_up__check_messages", result=HEADER + " ...", turn_id="t3")
+assert plugin.guard_peer_turn("terminal", touch, turn_id="t3")["action"] == "block"
 
 print("ALL PASS")

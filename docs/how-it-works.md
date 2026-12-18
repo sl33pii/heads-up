@@ -156,7 +156,7 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 | `log.jsonl` | Your own entries. |
 | `peers/ID.jsonl` | The copy of one peer's log. |
 | `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |
-| `sessions/AGENT.busy`, `sessions/AGENT.peer-turn`, `sessions/AGENT.waiter` | The busy mark of a Claude Code session, the mark of a turn that items started, and the lock that keeps one waiter per agent. |
+| `sessions/AGENT.SESSION.busy`, `sessions/AGENT.SESSION.peer-turn`, `sessions/AGENT.waiter` | The busy mark of a Claude Code session, the mark of a turn that carries items, and the lock that keeps one waiter per agent. |
 | `catching-up/ID` | Exists while the node is still receiving what peer `ID` had when the link started. Agents get nothing while one exists. |
 | `peers-awaited` | Written when the node starts and when a first link comes up. Agents get nothing while it is less than 2 seconds old. The node removes it as soon as every approved peer is connected and caught up. |
 | `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |

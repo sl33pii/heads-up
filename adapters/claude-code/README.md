@@ -5,12 +5,12 @@
 An idle session is woken as soon as an item arrives. A busy one gets it when its turn ends, because items that land in the middle of a turn are often read and then ignored.
 
 - `heads-up wait coder`, an `asyncRewake` hook, waits until there are items and the session is idle, prints them to stderr and exits with code 2, which wakes the session. Only one waiter runs per agent: a second one exits at once. A waiter whose session has ended exits without delivering.
-- `UserPromptSubmit` runs `heads-up hook coder UserPromptSubmit`. It marks the session busy and adds any waiting items to the prompt. Claude Code runs it for the turn the waiter wakes too, so a prompt that contains the heads-up header, or one that comes less than 5 s after the waiter marked the turn, stays guarded.
+- `UserPromptSubmit` runs `heads-up hook coder UserPromptSubmit`. It marks the session busy and adds any waiting items to the prompt, which guards that turn. Claude Code runs it for the turn the waiter wakes too, so a prompt that contains the heads-up header, or one that comes less than 5 s after the turn was marked, stays guarded.
 - `Stop` runs `heads-up hook coder Stop`. If items are waiting, it prints a `block` decision that carries them, so the session goes on with them instead of stopping. Otherwise it marks the session idle. It also starts the next waiter, because each one ends after one wake-up.
 - `SessionStart` marks the session idle and starts the first waiter.
-- `PreToolUse` runs `heads-up hook coder PreToolUse`. In a turn that items started (woken by the waiter, or continued by `Stop`), it asks the owner before every tool call except `Read`, `Grep` and `Glob` on paths the agent's `allowed_paths` covers, and a plain `heads-up publish` command: one program, no `;`, `|`, `&`, redirections or `$(…)` outside single quotes. `HEADS_UP_FREE_TOOLS`, a comma-separated list of tool names, adds more, and so does the agent's `allowed_commands` in the config (see `docs/agents.md`) for shell commands. That list only stops the guard from asking; Claude Code's own permissions still decide, so allow those commands there too. The owner typing a prompt ends the guarded turn.
+- `PreToolUse` runs `heads-up hook coder PreToolUse`. In a turn that carries items (woken by the waiter, continued by `Stop`, or given items with your prompt), it asks the owner before every tool call except `Read`, `Grep` and `Glob` on paths the agent's `allowed_paths` covers, and a plain `heads-up publish` command: one program, no `;`, `|`, `&`, redirections or `$(…)` outside single quotes. `HEADS_UP_FREE_TOOLS`, a comma-separated list of tool names, adds more, and so does the agent's `allowed_commands` in the config (see `docs/agents.md`) for shell commands. That list only stops the guard from asking; Claude Code's own permissions still decide, so allow those commands there too. The owner typing a prompt with no items to add ends the guarded turn. Each session has its own mark.
 
-The busy mark is the file `sessions/coder.busy` in the heads-up home.
+The marks are files such as `sessions/coder.SESSION.busy` in the heads-up home, one set per Claude Code session.
 
 ## Install
 

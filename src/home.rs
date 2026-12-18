@@ -61,16 +61,21 @@ impl Home {
         self.root.join("peers-awaited")
     }
 
-    pub fn busy(&self, agent: &str) -> PathBuf {
-        self.root.join("sessions").join(format!("{agent}.busy"))
+    pub fn busy(&self, agent: &str, session: &str) -> PathBuf {
+        self.session_mark(agent, session, "busy")
     }
 
-    pub fn peer_turn(&self, agent: &str) -> PathBuf {
-        self.root.join("sessions").join(format!("{agent}.peer-turn"))
+    pub fn peer_turn(&self, agent: &str, session: &str) -> PathBuf {
+        self.session_mark(agent, session, "peer-turn")
     }
 
     pub fn woken(&self, agent: &str) -> PathBuf {
         self.root.join("sessions").join(format!("{agent}.woken"))
+    }
+
+    fn session_mark(&self, agent: &str, session: &str, mark: &str) -> PathBuf {
+        let name = if session.is_empty() { format!("{agent}.{mark}") } else { format!("{agent}.{session}.{mark}") };
+        self.root.join("sessions").join(name)
     }
 
     pub fn waiter(&self, agent: &str) -> PathBuf {

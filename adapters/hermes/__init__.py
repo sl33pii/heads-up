@@ -9,20 +9,20 @@ HEADS_UP = os.environ.get("HEADS_UP_BIN", "heads-up")
 AGENT = os.environ.get("HEADS_UP_AGENT", "hermes")
 HEADER = "heads-up: new items from paired machines."
 FREE_TOOLS = set(os.environ.get("HEADS_UP_FREE_TOOLS", "mcp__heads_up__publish").split(","))
-started_by_a_peer = set()
+turns_with_peer_items = set()
 
 
 def note_who_started(turn_id=None, user_message=None, **_):
     if isinstance(user_message, str) and user_message.startswith(HEADER):
-        started_by_a_peer.add(turn_id)
+        turns_with_peer_items.add(turn_id)
 
 
 def guard_peer_turn(tool_name=None, args=None, turn_id=None, **_):
-    if turn_id not in started_by_a_peer or tool_name in FREE_TOOLS or is_allowed_command(tool_name, args) or is_readable(tool_name, args):
+    if turn_id not in turns_with_peer_items or tool_name in FREE_TOOLS or is_allowed_command(tool_name, args) or is_readable(tool_name, args):
         return None
     if os.environ.get("HEADS_UP_GUARD") == "ask":
-        return {"action": "approve", "message": "A paired machine's message started this turn, so every action in it needs the owner's approval."}
-    return {"action": "block", "message": "Not run: a paired machine's message started this turn, so it can only reply, read the files and run the commands the owner allowed. Propose the action in your answer instead; the owner decides."}
+        return {"action": "approve", "message": "A paired machine's message is part of this turn, so every action in it needs the owner's approval."}
+    return {"action": "block", "message": "Not run: a paired machine's message is part of this turn, so it can only reply, read the files and run the commands the owner allowed. Propose the action in your answer instead; the owner decides."}
 
 
 def is_allowed_command(tool_name, args):
@@ -39,17 +39,24 @@ def is_readable(tool_name, args):
     return subprocess.run([HEADS_UP, "readable", AGENT], input=path, capture_output=True, text=True, timeout=10).returncode == 0
 
 
-def append_new_items(result=None, **_):
+def note_items_in_result(tool_name=None, args=None, result=None, turn_id=None, **_):
+    asked = str(tool_name).endswith("check_messages") or (tool_name == "tool_call" and "check_messages" in str(args))
+    if asked and HEADER in str(result):
+        turns_with_peer_items.add(turn_id)
+
+
+def append_new_items(result=None, turn_id=None, **_):
     output = subprocess.run([HEADS_UP, "hermes-hook", AGENT], input="", capture_output=True, text=True, timeout=10).stdout
     context = json.loads(output or "{}").get("context")
     if not context:
         return None
+    turns_with_peer_items.add(turn_id)
     return f"{result}\n\n{context}"
 
 
 def inject_new_items():
     while True:
-        waited = subprocess.run([HEADS_UP, "wait", AGENT], capture_output=True, text=True)
+        waited = subprocess.run([HEADS_UP, "wait", AGENT], stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if waited.returncode != 2 or not waited.stderr.startswith(HEADER):
             print(f"heads-up: wait failed: {waited.stderr.strip()}", file=sys.stderr)
             time.sleep(5)
@@ -72,6 +79,7 @@ def register(ctx):
     if os.environ.get("HEADS_UP_GUARD") != "off":
         ctx.register_hook("pre_llm_call", note_who_started)
         ctx.register_hook("pre_tool_call", guard_peer_turn)
+        ctx.register_hook("transform_tool_result", note_items_in_result)
     if os.environ.get("HEADS_UP_WAKE") != "inject":
         ctx.register_hook("transform_tool_result", append_new_items)
     # Hermes loads plugins in several processes and registers them more than once; only the gateway can inject.
