@@ -169,7 +169,7 @@ The hook moved the bookmark of `coder`. A second run prints nothing.
 
 ## Try it on one computer
 
-You can run all of the above on one computer with two network namespaces, one per machine. This is the recipe of `prototypes/lan-check/check.py` and `tests/commands_check.py`. You need `unshare` and `ip` and no root: `unshare -r` maps you to root inside.
+You can run all of the above on one computer with two network namespaces, one per machine. This is the recipe of `prototypes/lan-check/check.py` and `tests/commands_check.py`. You need `unshare` and `ip` and no root: `unshare -r` maps you to root inside, and `-p -f` gives the script its own process namespace, so both nodes stop when it ends.
 
 Save this as `lan.sh`:
 
@@ -205,11 +205,10 @@ Save this as `lan.sh`:
     laptop $HEADS_UP publish --agent coder --topic deploy "The staging database moved to port 5433."
     sleep 1
     cat /tmp/hu-server.out
-    kill %1 %2
 
 Run it from the repository root:
 
-    unshare -r -n -m ./lan.sh
+    unshare -r -n -m -p -f --mount-proc ./lan.sh
 
 It prints the two ids, the `seq` of the item, and the events of `server`. The entry reached the other namespace:
 

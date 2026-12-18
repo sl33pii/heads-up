@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as work:
     script = f"{work}/lan.sh"
     with open(script, "w") as f:
         f.write(recipe)
-    done = sp.run(["unshare", "-r", "-n", "-m", "bash", script], cwd=ROOT, env=dict(os.environ, WORK=work), capture_output=True, text=True, timeout=60)
+    done = sp.run(["unshare", "-r", "-n", "-m", "-p", "-f", "--mount-proc", "bash", script], cwd=ROOT, env=dict(os.environ, WORK=work), capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and '"event":"received"' in done.stdout, f"the recipe in docs/install.md failed:\n{done.stdout}{done.stderr}"
 
 print("docs: ok")
