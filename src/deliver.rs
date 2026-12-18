@@ -82,10 +82,6 @@ pub fn pending_batch(home: &Home, agent: &str, reader: &str, answer: Answer, mom
     Ok(compose(home, &config, agent, settings, answer, found))
 }
 
-fn reader_of(home: &Home, agent: &str, session: &str) -> io::Result<Option<String>> {
-    Ok(config::load(home)?.agents.get(agent).map(|settings| settings.reader(session).to_string()))
-}
-
 pub fn print_pending(home: &Home, agent: &str) -> io::Result<()> {
     let config = config::load(home)?;
     for found in inbox::pending(home, &config, &own_id(home), agent, "")? {
@@ -96,7 +92,7 @@ pub fn print_pending(home: &Home, agent: &str) -> io::Result<()> {
 
 pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
     let session = session_on_stdin();
-    let Some(reader) = reader_of(home, agent, &session)? else { return Ok(()) };
+    let Some(reader) = sessions::reader_of(home, agent, &session)? else { return Ok(()) };
     let waiter = OpenOptions::new().create(true).truncate(false).write(true).open(home.waiter(agent, &reader))?;
     match waiter.try_lock() {
         Ok(()) => {}
@@ -155,11 +151,11 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
             set_mark(&peer_turn, carries_items || first_turn_with_items || marked_within(&peer_turn, WAKE_TO_PROMPT))?;
             set_mark(&busy, true)?;
         }
-        "PreToolUse" => return guard_tool(home, agent, &peer_turn, &fields),
+        "PreToolUse" => return guard_tool(home, agent, &session, &peer_turn, &fields),
         "StopFailure" => return set_mark(&busy, false),
         _ => {}
     }
-    let Some(reader) = reader_of(home, agent, &session)? else {
+    let Some(reader) = sessions::reader_of(home, agent, &session)? else {
         return if matches!(event, "Stop" | "Interrupt") { set_mark(&busy, false) } else { Ok(()) };
     };
     if event == "Interrupt" {
@@ -360,11 +356,14 @@ fn cut_to(text: &str, room: usize) -> String {
         .collect()
 }
 
-fn guard_tool(home: &Home, agent: &str, peer_turn: &Path, call: &Value) -> io::Result<()> {
+fn guard_tool(home: &Home, agent: &str, session: &str, peer_turn: &Path, call: &Value) -> io::Result<()> {
     let tool = call["tool_name"].as_str().unwrap_or_default();
     let guarded = peer_turn.exists();
-    if tool == ASKS_FOR_ITEMS && batch_if_configured(home, agent, Answer::Tool, Moment::Asked)?.is_some() {
-        set_mark(peer_turn, true)?;
+    if tool == ASKS_FOR_ITEMS && let Some(reader) = sessions::reader_of(home, agent, session)? {
+        sessions::note_process(home, agent, session)?;
+        if pending_batch(home, agent, &reader, Answer::Tool, Moment::Asked)?.is_some() {
+            set_mark(peer_turn, true)?;
+        }
     }
     if !guarded {
         return Ok(());

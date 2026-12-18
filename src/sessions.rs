@@ -1,12 +1,48 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io;
+use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use crate::config;
 use crate::home::{self, Home};
 
 const FORGOTTEN_AFTER: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+pub fn reader_of(home: &Home, agent: &str, session: &str) -> io::Result<Option<String>> {
+    Ok(config::load(home)?.agents.get(agent).map(|settings| settings.reader(session).to_string()))
+}
+
+pub fn note_process(home: &Home, agent: &str, session: &str) -> io::Result<()> {
+    if session.is_empty() {
+        return Ok(());
+    }
+    let parent = parent_id();
+    // Claude Code may run a hook through a shell, so the process that started the MCP server can be the hook's grandparent.
+    let grandparent = parent_of(parent).map_or(String::new(), |pid| format!(" {pid}"));
+    fs::write(home.process(agent, session), format!("{parent}{grandparent}"))
+}
+
+pub fn of_parent(home: &Home, agent: &str) -> String {
+    let parent = parent_id().to_string();
+    let mut newest: Option<(SystemTime, String)> = None;
+    for file in fs::read_dir(home.sessions_folder()).into_iter().flatten().flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        let Some(session) = home::session_of_mark(agent, &name).filter(|session| home.process(agent, session) == file.path()) else { continue };
+        let Ok(pids) = fs::read_to_string(file.path()) else { continue };
+        let Ok(noted) = file.metadata().and_then(|meta| meta.modified()) else { continue };
+        if pids.split_whitespace().any(|pid| pid == parent) && newest.as_ref().is_none_or(|(time, _)| noted > *time) {
+            newest = Some((noted, session.to_string()));
+        }
+    }
+    newest.map(|(_, session)| session).unwrap_or_default()
+}
+
+fn parent_of(pid: u32) -> Option<u32> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+}
 
 pub fn join(home: &Home, agent: &str, reader: &str) -> io::Result<()> {
     if reader.is_empty() {

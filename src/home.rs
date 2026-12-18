@@ -3,7 +3,7 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-const SESSION_MARKS: [&str; 5] = ["busy", "peer-turn", "given-at-start", "waiter", "woken"];
+const SESSION_MARKS: [&str; 6] = ["busy", "peer-turn", "given-at-start", "waiter", "woken", "process"];
 
 #[derive(Clone)]
 pub struct Home {
@@ -97,6 +97,10 @@ impl Home {
 
     pub fn waiter(&self, agent: &str, reader: &str) -> PathBuf {
         self.session_mark(agent, reader, "waiter")
+    }
+
+    pub fn process(&self, agent: &str, session: &str) -> PathBuf {
+        self.session_mark(agent, session, "process")
     }
 
     fn session_mark(&self, agent: &str, session: &str, mark: &str) -> PathBuf {

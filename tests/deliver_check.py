@@ -893,6 +893,25 @@ receive(home, entry(1, "old news"), entry(2, "the port moved"), entry(3, "while 
 reason = json.loads(event(home, "Stop", "b"))["reason"]
 assert all(text in reason for text in ["old news", "the port moved", "while a works"]), "revoke forgets every session's bookmark too"
 
+home = make_home()
+event(home, "SessionStart", "t", source="startup")
+event(home, "SessionStart", "s", source="startup")
+receive(home, entry(1, "asked for"))
+event(home, "PreToolUse", "s", tool_name="mcp__heads_up__check_messages", tool_input={})
+m = Server(home, "coder")
+text, _ = m.tool("check_messages")
+m.close()
+assert "asked for" in text, text
+assert event(home, "Stop", "s") == "", "items a session took with check_messages are not handed to it again"
+assert "asked for" in json.loads(event(home, "Stop", "t"))["reason"], "another session still gets them"
+receive(home, entry(2, "asked for again"))
+event(home, "PreToolUse", "t", tool_name="mcp__heads_up__check_messages", tool_input={})
+event(home, "PreToolUse", "s", tool_name="mcp__heads_up__check_messages", tool_input={})
+m = Server(home, "coder")
+assert "asked for again" in m.tool("check_messages")[0]
+m.close()
+assert event(home, "Stop", "s") == "" and "asked for again" in json.loads(event(home, "Stop", "t"))["reason"], "the session that asked last is the one asking"
+
 home = make_home({"coder": {"sessions": "one", "min_wake_gap_secs": 0}})
 event(home, "SessionStart", "a", source="startup")
 event(home, "SessionStart", "b", source="startup")

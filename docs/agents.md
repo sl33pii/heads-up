@@ -174,6 +174,8 @@ By hand, the same steps are:
 
 Every open Claude Code session of an agent gets every item. Each session has its own bookmark, its own waiter and its own `min_wake_gap_secs`, so a busy session holds up no idle one, and an item that one session took still goes to the others. A session's bookmark starts as a copy of the agent's when its first hook runs, so a new session does not get the items the agent had before it started. The agent's own bookmark moves with every delivery to any of its sessions, so `heads-up pending coder` and `heads-up status` show what no session has taken yet.
 
+The MCP server beside the hooks has no session of its own. When a session calls `check_messages`, its `PreToolUse` hook notes the process the session runs in (`sessions/coder.SESSION.process`), and the MCP server that this process started hands over that session's items and moves its bookmark, so the session's other hooks do not hand them over again. An MCP server that no hook has noted goes by the agent's bookmark.
+
 With `"sessions": "one"`, the sessions share the agent's bookmark and one waiter. An item then goes to the session that takes it first, and only one idle session is woken.
 
 When a session of the agent starts, heads-up deletes the files of its sessions that no hook has touched for 30 days.
@@ -334,5 +336,5 @@ With an entry from `laptop` in the copy of its log, `heads-up run` writes this t
 
 ## Not yet
 
-- Hermes and the MCP server know no session, so there the sessions of one agent share its bookmark: an item reaches one of them.
+- Hermes knows no session, and neither does an MCP server without the Claude Code hooks, so there the sessions of one agent share its bookmark: an item reaches one of them. Telling which session an MCP server belongs to assumes that one Claude Code process runs one session at a time.
 - The node checks `when` against the command method and the MCP server only. It cannot tell which hooks an agent has, so it does not check them. Hermes without `HEADS_UP_WAKE=inject` cannot wake an idle session: there, `now` items wait for the next turn or tool call.
