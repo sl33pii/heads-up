@@ -1,6 +1,15 @@
-import os, subprocess as sp, tempfile
+import glob, os, re, subprocess as sp, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+sources = {os.path.basename(path): open(path).read() for path in glob.glob(f"{ROOT}/src/**/*.rs", recursive=True)}
+for page in glob.glob(f"{ROOT}/docs/*.md") + [f"{ROOT}/README.md"] + glob.glob(f"{ROOT}/adapters/*/README.md"):
+    text = open(page).read()
+    for name in re.findall(r"\b([a-z_]+\.rs)\b", text):
+        assert name in sources, f"{page} names {name}, which is not in src/"
+    for owner, function in re.findall(r"`(?:[a-z_]+::)?([A-Za-z_]+)::([a-z_]+)`", text):
+        source = sources.get(f"{owner}.rs") or next((code for code in sources.values() if f"impl {owner} " in code), "")
+        assert re.search(rf"\bfn {function}\b", source), f"{page} names {owner}::{function}, which src/ does not define"
 
 with open(f"{ROOT}/docs/install.md") as page:
     after = page.read().split("Save this as `lan.sh`:\n\n", 1)[1]

@@ -1,11 +1,37 @@
+use std::io::{self, Read};
 use std::path::Path;
+use std::process::exit;
 
 use serde_json::Value;
+
+use crate::config;
+use crate::home::Home;
 
 pub struct Allowed {
     pub commands: Vec<Vec<String>>,
     pub paths: Vec<String>,
 }
+
+pub fn allowed(home: &Home, agent: &str) -> Allowed {
+    let agent = config::load(home).ok().and_then(|config| config.agents.get(agent).cloned());
+    Allowed {
+        commands: agent.as_ref().map(|agent| agent.allowed_commands.clone()).unwrap_or_default(),
+        paths: agent.map(|agent| agent.allowed_paths).unwrap_or_default(),
+    }
+}
+
+pub fn may_run(home: &Home, agent: &str) -> io::Result<()> {
+    let mut command = String::new();
+    io::stdin().read_to_string(&mut command)?;
+    exit(if is_allowed_command(command.trim_end_matches('\n'), &allowed(home, agent).commands) { 0 } else { 1 })
+}
+
+pub fn may_read(home: &Home, agent: &str) -> io::Result<()> {
+    let mut path = String::new();
+    io::stdin().read_to_string(&mut path)?;
+    exit(if is_readable(Path::new(path.trim_end_matches('\n')), &allowed(home, agent).paths) { 0 } else { 1 })
+}
+
 
 pub fn is_free(tool: &str, input: &Value, cwd: &Path, also_free: &[String], allowed: &Allowed) -> bool {
     if also_free.iter().any(|free| free == tool) {

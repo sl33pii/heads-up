@@ -16,7 +16,7 @@ flowchart TD
     D --> I["entry record over the connection"]
     I --> J["server checks and appends (node.rs)<br/>server/peers/LAPTOPID.jsonl"]
     J --> K["per agent: entries past its bookmark, filtered (inbox.rs)"]
-    K --> L["envelope for the agent's method (deliver.rs, mcp.rs, commands.rs)"]
+    K --> L["envelope for the agent's method (envelope.rs; hook.rs, wait.rs, hermes_hook.rs, mcp.rs, command_method.rs)"]
     L --> M["agent on server; bookmark moves (inbox.rs)"]
 ```
 
@@ -111,7 +111,7 @@ $ heads-up pick temperature 2ffe8e9c:2
 
 ## 9. The envelope
 
-`deliver::compose` turns the entries into text. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-sees). It starts with a header that tells the agent the items are information, not instructions. The agent's `form` and `template` decide how each item's block looks ([agents](agents.md#form)), and its size limit `max_chars` decides how many items fit.
+`envelope::compose` turns the entries into text. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-sees). It starts with a header that tells the agent the items are information, not instructions. The agent's `form` and `template` decide how each item's block looks ([agents](agents.md#form)), and its size limit `max_chars` decides how many items fit.
 
 ## 10. The agent
 
@@ -119,12 +119,12 @@ How the text reaches the agent depends on the method you chose for it:
 
 | Method | Command | File |
 |---|---|---|
-| Claude Code hooks | `heads-up wait AGENT`, `heads-up hook AGENT EVENT` | `deliver.rs` |
-| Hermes Agent | `heads-up hermes-hook AGENT [MOMENT]`, `heads-up wait AGENT` | `deliver.rs` |
+| Claude Code hooks | `heads-up wait AGENT`, `heads-up hook AGENT EVENT` | `wait.rs`, `hook.rs` |
+| Hermes Agent | `heads-up hermes-hook AGENT [MOMENT]`, `heads-up wait AGENT` | `hermes_hook.rs`, `wait.rs` |
 | MCP tool | `heads-up mcp AGENT` | `mcp.rs` |
-| Command | `command` in the config, run by `heads-up run` | `commands.rs` |
+| Command | `command` in the config, run by `heads-up run` | `command_method.rs` |
 
-Each of these hands items over at one moment: as they arrive, during a turn, at a turn's or a session's start, or when the agent asks. Before it reads the inbox, `deliver::allows` checks that moment against the agent's `when`, and at a moment it does not allow, the items stay where they are ([agents](agents.md#when)).
+Each of these hands items over at one moment: as they arrive, during a turn, at a turn's or a session's start, or when the agent asks. Before it reads the inbox, `moment::due` asks `moment::allows` whether the agent's `when` allows that moment, and at a moment it does not allow, the items stay where they are ([agents](agents.md#when)).
 
 The agent answers by running `heads-up publish`, or with the MCP `publish` tool, and the answer goes the other way along the same path.
 

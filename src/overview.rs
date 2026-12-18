@@ -3,7 +3,7 @@ use std::io;
 use crate::home::Home;
 use crate::tui::data::{self, NodeState, Snapshot, now_ms, span};
 
-pub fn print_status(home: &Home) -> io::Result<()> {
+pub fn print(home: &Home) -> io::Result<()> {
     print!("{}", status(&data::load(home)?, now_ms()));
     Ok(())
 }

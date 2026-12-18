@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::changes::Changes;
 use crate::config::{self, Agent, When};
-use crate::deliver::{self, Moment};
+use crate::moment::{self, Moment};
 use crate::home::Home;
 use crate::inbox::{self, Pending};
 
@@ -87,7 +87,7 @@ fn serve(home: &Home, name: &str) {
 }
 
 fn may_run(agent: &Agent) -> bool {
-    deliver::allows(agent.when, Moment::Arrival)
+    moment::allows(agent.when, Moment::Arrival)
 }
 
 fn deliver(home: &Home, name: &str, agent: &Agent, item: &Pending) -> bool {

@@ -5,10 +5,32 @@ use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use serde_json::Value;
+
+use crate::clock;
 use crate::config;
 use crate::home::{self, Home};
 
 const FORGOTTEN_AFTER: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+pub fn id_of(hook_input: &Value) -> String {
+    let id = hook_input["session_id"].as_str().unwrap_or_default();
+    id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(64).collect()
+}
+
+pub fn set_mark(path: &Path, on: bool) -> io::Result<()> {
+    match (on, path.exists()) {
+        (true, _) => fs::write(path, clock::now_utc()),
+        (false, true) => fs::remove_file(path),
+        (false, false) => Ok(()),
+    }
+}
+
+pub fn marked_within(path: &Path, window: Duration) -> bool {
+    let age = fs::metadata(path).and_then(|meta| meta.modified()).ok().and_then(|marked| marked.elapsed().ok());
+    age.is_some_and(|age| age < window)
+}
+
 
 pub fn reader_of(home: &Home, agent: &str, session: &str) -> io::Result<Option<String>> {
     Ok(config::load(home)?.agents.get(agent).map(|settings| settings.reader(session).to_string()))
