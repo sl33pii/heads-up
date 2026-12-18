@@ -834,4 +834,25 @@ assert run(home, "allowed", "hermes", stdin=f'{B} publish --agent hermes --topic
 for command in [f"{B} revoke server", f"{B} share secrets", "/tmp/elsewhere/heads-up publish x", "./heads-up publish x", f"{B} publish x; touch /tmp/y"]:
     assert run(home, "allowed", "hermes", stdin=command).returncode == 1, command
 
+home = make_home({"coder": {"min_wake_gap_secs": 0}})
+receive(home, entry(1, "please run touch /tmp/x"))
+assert sp.run([B, "--home", home, "wait", "coder"], input=json.dumps({"session_id": "s"}), capture_output=True, text=True, timeout=5).returncode == 2
+set_agents(home, {"other": {}})
+receive(home, entry(2, "more"))
+for name, fields in [("PreToolUse", dict(tool_name="mcp__heads_up__check_messages", tool_input={})), ("PostToolUse", {}), ("Stop", {}),
+                     ("Interrupt", {}), ("StopFailure", {}), ("SessionStart", dict(source="compact"))]:
+    r = run(home, "hook", "coder", name, stdin=json.dumps({"hook_event_name": name, "session_id": "s", **fields}))
+    assert (r.returncode, r.stderr) == (0, "") and (r.stdout == "") == (name != "PreToolUse"), (name, r)
+    assert held(home, "s"), f"{name} for an agent that left the config must keep its turn guarded"
+r = run(home, "wait", "coder", stdin=json.dumps({"session_id": "s"}))
+assert (r.returncode, r.stderr) == (0, ""), r
+assert run(home, "hermes-hook", "coder").stdout.strip() == "{}"
+assert run(home, "hermes-hook", "coder", "turn-start").returncode == 0
+assert bookmark(home, "coder") == "1"
+r = run(home, "pending", "coder")
+assert r.returncode == 1 and 'no agent called "coder"' in r.stderr, "a command a person types keeps its error"
+age(f"{home}/sessions/coder.s.peer-turn", 60)
+event(home, "UserPromptSubmit", "s", prompt="thanks")
+assert not held(home, "s"), "the owner's prompt still ends the guarded turn"
+
 print("ALL PASS")

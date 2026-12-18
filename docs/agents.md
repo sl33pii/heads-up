@@ -35,7 +35,12 @@ Agents are listed in `config.json` in the heads-up home, under `agents`. The key
 | `form` | `"full"` | How much of each item's text the agent gets: `full`, or `short` for its first line. See [Form](#form). |
 | `template` | none | Your own text for each item's block. See [Form](#form). |
 
-Every command that serves an agent reads the config when it runs, and `heads-up run` reads it again each second. A change applies without a restart. A name that is not in the config is an error: `no agent called "nobody" in the config`.
+Every command that serves an agent reads the config when it runs, and `heads-up run` reads it again each second. A change applies without a restart. A name that is not in the config is an error in the commands you type, such as `heads-up pending nobody`:
+
+    $ heads-up pending nobody
+    heads-up: no agent called "nobody" in the config
+
+The hooks and the waiter are different: `heads-up hook`, `heads-up wait` and `heads-up hermes-hook` for an agent that is not in the config do nothing and exit 0. So when you take an agent out of the config, its sessions go on without an error on every turn, and a turn that a paired machine's items started stays guarded until it ends.
 
 An agent never gets back an item it published itself, which is an item whose `by` is `AGENT on MACHINE` with its own name and machine. An agent on the same machine does get it, so two agents on `server` see each other's items if their filters allow it.
 

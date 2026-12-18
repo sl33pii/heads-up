@@ -64,6 +64,13 @@ pub fn moment_named(word: &str) -> io::Result<Moment> {
     }
 }
 
+fn batch_if_configured(home: &Home, agent: &str, answer: Answer, moment: Moment) -> io::Result<Option<Batch>> {
+    if !config::load(home)?.agents.contains_key(agent) {
+        return Ok(None);
+    }
+    pending_batch(home, agent, answer, moment)
+}
+
 pub fn pending_batch(home: &Home, agent: &str, answer: Answer, moment: Moment) -> io::Result<Option<Batch>> {
     let config = config::load(home)?;
     let settings = config::agent(&config, agent)?;
@@ -95,6 +102,9 @@ pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
     while parent_id() == parent {
         // Claude Code starts a waiter beside the hook that marks the session busy, so look only after a pause.
         thread::sleep(WAIT_POLL);
+        if !config::load(home)?.agents.contains_key(agent) {
+            return Ok(());
+        }
         if !home.busy(agent, &session).exists()
             && !woken_too_recently(home, agent)?
             && changes.worth_a_look()
@@ -146,7 +156,7 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
         _ => {}
     }
     let _turn = inbox::take_turn(home, agent)?;
-    let Some(batch) = pending_batch(home, agent, Answer::Command, moment)? else {
+    let Some(batch) = batch_if_configured(home, agent, Answer::Command, moment)? else {
         return if event == "Stop" { set_mark(&busy, false) } else { Ok(()) };
     };
     set_mark(&peer_turn, true)?;
@@ -180,7 +190,7 @@ fn session_of(hook_input: &Value) -> String {
 pub fn hermes_hook(home: &Home, agent: &str, moment: Moment) -> io::Result<()> {
     io::stdin().read_to_end(&mut Vec::new())?;
     let _turn = inbox::take_turn(home, agent)?;
-    let Some(batch) = pending_batch(home, agent, Answer::Command, moment)? else {
+    let Some(batch) = batch_if_configured(home, agent, Answer::Command, moment)? else {
         println!("{}", json!({}));
         return Ok(());
     };
@@ -338,7 +348,7 @@ fn cut_to(text: &str, room: usize) -> String {
 fn guard_tool(home: &Home, agent: &str, peer_turn: &Path, call: &Value) -> io::Result<()> {
     let tool = call["tool_name"].as_str().unwrap_or_default();
     let guarded = peer_turn.exists();
-    if tool == ASKS_FOR_ITEMS && pending_batch(home, agent, Answer::Tool, Moment::Asked)?.is_some() {
+    if tool == ASKS_FOR_ITEMS && batch_if_configured(home, agent, Answer::Tool, Moment::Asked)?.is_some() {
         set_mark(peer_turn, true)?;
     }
     if !guarded {
