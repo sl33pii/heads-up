@@ -4,7 +4,7 @@
 
 With the default `when` (`now`), an idle session is woken as soon as an item arrives. A busy one gets it when its turn ends, because items that land in the middle of a turn are often read and then ignored. `docs/agents.md` lists which hook delivers for each `when`.
 
-- `heads-up wait coder`, an `asyncRewake` hook, waits until there are items and the session is idle, prints them to stderr and exits with code 2, which wakes the session. Only one waiter runs per agent: a second one exits at once. A waiter whose session has ended exits without delivering.
+- `heads-up wait coder`, an `asyncRewake` hook, waits until there are items and the session is idle, prints them to stderr and exits with code 2, which wakes the session. Only one waiter runs per session: a second one exits at once. Every open session of the agent gets every item, unless its entry in the config says `"sessions": "one"` (see `docs/agents.md`). A waiter whose session has ended exits without delivering.
 - `UserPromptSubmit` runs `heads-up hook coder UserPromptSubmit`. It marks the session busy and adds any waiting items to the prompt, which guards that turn. Claude Code runs it for the turn the waiter wakes too, so a prompt that contains the heads-up header, or one that comes less than 5 s after the turn was marked, stays guarded.
 - The waiter is started by `SessionStart`, `UserPromptSubmit` and `Stop`, each with a `timeout` of a week. Without one Claude Code cancels the waiter after 600 seconds, and the idle session is not woken again.
 - `Interrupt` and `StopFailure` mark the session idle, because an interrupted turn or one ended by an API error runs no `Stop`. `Interrupt` needs Claude Code 2.1.335 or newer.

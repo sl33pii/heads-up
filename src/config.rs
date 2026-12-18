@@ -63,6 +63,8 @@ pub struct Agent {
     pub when: When,
     #[serde(default)]
     pub form: Form,
+    #[serde(default)]
+    pub sessions: Sessions,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
 }
@@ -83,6 +85,14 @@ pub enum Form {
     #[default]
     Full,
     Short,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sessions {
+    #[default]
+    Each,
+    One,
 }
 
 fn everything() -> Vec<String> {
@@ -108,6 +118,13 @@ impl Agent {
 
     pub fn wants_machine(&self, name: &str) -> bool {
         self.machines.iter().any(|wanted| wanted == "*" || wanted == name)
+    }
+
+    pub fn reader<'a>(&self, session: &'a str) -> &'a str {
+        match self.sessions {
+            Sessions::Each => session,
+            Sessions::One => "",
+        }
     }
 }
 

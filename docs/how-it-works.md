@@ -54,7 +54,7 @@ An announcement says only where a device might be. It adds no trust. When a node
 
 `Node::connect` then asks `peers::is_approved`. If the other id is not in your `approved` file, it prints a `refused` event and hangs up. That is why both sides must approve: each side checks the other.
 
-The check also runs while the link is up. The thread that sends your entries looks at `approved` every 50 ms, and `Node::store` looks again before it appends an entry. So when you run `heads-up revoke`, the link drops within a second and nothing more from that machine is stored. `peers::revoke` removes the line from `approved` and then deletes the copy of that machine's log, every agent's bookmark for it, and its `catching-up` and `blocked` marks. The inbox, the current facts and the terminal view read only approved machines' copies, so a value that one of its items replaced is current again. `peers::approve` deletes the same files before it adds a machine, and each new link reads the last `seq` from the copy again, so a machine approved a second time is caught up from its first entry.
+The check also runs while the link is up. The thread that sends your entries looks at `approved` every 50 ms, and `Node::store` looks again before it appends an entry. So when you run `heads-up revoke`, the link drops within a second and nothing more from that machine is stored. `peers::revoke` removes the line from `approved` and then deletes the copy of that machine's log, every agent's and every session's bookmark for it, and its `catching-up` and `blocked` marks. The inbox, the current facts and the terminal view read only approved machines' copies, so a value that one of its items replaced is current again. `peers::approve` deletes the same files before it adds a machine, and each new link reads the last `seq` from the copy again, so a machine approved a second time is caught up from its first entry.
 
 ## 6. Catching up by seq
 
@@ -84,7 +84,9 @@ A node that has just started, or that gets its first link back after having none
 
 The bookmark is the file `bookmarks/AGENT/SOURCEID`, which holds a number. Every agent has its own, so a slow agent holds up nobody. The source includes your own log, so two agents on one machine see each other's items.
 
-`inbox::mark_delivered` moves the bookmark to the highest `seq` handed over and appends a line per item to `deliveries.jsonl`. Most commands print first and move the bookmark second, so a crash between them repeats an item and never loses one. The MCP `check_messages` tool moves the bookmark first.
+Each Claude Code session of an agent has its own bookmarks too, in `bookmarks/AGENT/sessions/SESSION/`, so every open session gets every item ([agents](agents.md#several-sessions)). The Claude Code hooks and `wait` pass the session to the inbox, as the reader that `config::Agent::reader` names: the session itself, or with `"sessions": "one"` the agent, written as an empty session. At the session's first hook, `sessions::join` copies the agent's bookmarks there, so a new session starts where the agent is and does not get older items again. At a session's start, `sessions::forget_old` deletes the files of the agent's sessions that no hook has touched for 30 days.
+
+`inbox::mark_delivered` moves the bookmark to the highest `seq` handed over and appends a line per item to `deliveries.jsonl`. A delivery to a session moves the session's bookmark and the agent's, which stays at the highest `seq` any session took. So the paths without a session (the MCP server, the Hermes hooks and the command method) and `heads-up pending` and `status` go by the agent's bookmark, as they would with one session. Most commands print first and move the bookmark second, so a crash between them repeats an item and never loses one. The MCP `check_messages` tool moves the bookmark first.
 
 ## Current facts and conflicts
 
@@ -160,12 +162,14 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 | `log.jsonl` | Your own entries. |
 | `peers/ID.jsonl` | The copy of one peer's log. |
 | `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |
-| `sessions/AGENT.SESSION.busy`, `sessions/AGENT.SESSION.peer-turn`, `sessions/AGENT.waiter` | The busy mark of a Claude Code session, the mark of a turn that carries items, and the lock that keeps one waiter per agent. |
+| `bookmarks/AGENT/sessions/SESSION/ID` | The last `seq` of source `ID` that one Claude Code session of `AGENT` received. |
+| `sessions/AGENT.SESSION.busy`, `sessions/AGENT.SESSION.peer-turn` | The busy mark of a Claude Code session, and the mark of a turn that carries items. |
+| `sessions/AGENT.SESSION.waiter`, `sessions/AGENT.SESSION.woken` | The lock that keeps one waiter per session, and the time the waiter last woke the session. With `"sessions": "one"`, or for a waiter without a session, they are `sessions/AGENT.waiter` and `sessions/AGENT.woken`, one per agent. |
 | `sessions/AGENT.SESSION.given-at-start` | The `SessionStart` hook handed items to this session and no prompt has come since, so its first turn is guarded. |
 | `catching-up/ID` | Exists while the node is still receiving what peer `ID` had when the link started. Agents get nothing while one exists. |
 | `peers-awaited` | Written when the node starts and when a first link comes up. Agents get nothing while it is less than 2 seconds old. The node removes it as soon as every approved peer is connected and caught up. |
 | `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |
-| `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`. |
+| `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`, and `session` when a Claude Code session took it. |
 | `status.json` | Written by the running node on every event except `received`: `node` (`pid`, `listening`, `since_ms`) and `devices`, one entry per device id with `addr`, `state` (`discovered`, `connected`, `disconnected`, `unreachable`, `refused` or `blocked`), `since_ms` and `detail` (the error or the reason). It describes the last run, so read it together with `node.lock`. |
 | `node.lock` | Locked by the running node. A second `heads-up run` on the same home stops with `another node is already running`, and a program that can take the lock knows no node is running. |
 

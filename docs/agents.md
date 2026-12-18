@@ -30,7 +30,8 @@ Agents are listed in `config.json` in the heads-up home, under `agents`. The key
 | `timeout_secs` | 600 | The command method only: the time a command may run. |
 | `allowed_paths` | none | Files and folders the agent may read in a turn that items started. A folder covers everything under it. Paths are resolved first, so a symlink or `..` that leads outside does not count. Each delivery lists them. Every other read needs the owner, because what an agent reads it can send back. |
 | `allowed_commands` | none | Shell commands the agent may run in a turn that items started, for read-only checks such as asking a local server for its settings. Each entry is a list of words, and a command matches when it has exactly as many words and each one is equal; a word ending in `*` matches any word that starts with the rest. Quoting is read as a shell reads it, and a command with `;`, `|`, `&`, redirections, globs or `$(…)` never matches. Example: `[["curl", "-s", "http://127.0.0.1:9000/*"]]` allows `curl -s http://127.0.0.1:9000/props` but not the same command with `-o file` added. Each delivery lists these commands, so the agent knows to run them alone. The list only lifts heads-up's own guard: the agent's own permissions still apply, so in Claude Code also allow the command, for example `Bash(curl -s http://127.0.0.1:9000/*)`. |
-| `min_wake_gap_secs` | 10 | The `wait` method (Claude Code, Hermes inject) only: the shortest time between two wake-ups. Items that arrive within it wait and come together as one batch. |
+| `min_wake_gap_secs` | 10 | The `wait` method (Claude Code, Hermes inject) only: the shortest time between two wake-ups of one session. Items that arrive within it wait and come together as one batch. |
+| `sessions` | `"each"` | Claude Code only: `each` gives every open session of the agent every item, and `one` gives each item to one of them. See [Several sessions](#several-sessions). |
 | `when` | `"now"` | When the agent gets items: `now`, `next-turn`, `session-start` or `on-request`. See [When](#when). |
 | `form` | `"full"` | How much of each item's text the agent gets: `full`, or `short` for its first line. See [Form](#form). |
 | `template` | none | Your own text for each item's block. See [Form](#form). |
@@ -146,7 +147,7 @@ Files: `adapters/claude-code/settings.json` and its README.
 
 Claude Code runs hooks, which are commands. A few hooks give a session its items. With the default `when`, an idle session is woken as soon as an item arrives, and a busy one gets it when its turn ends. [When](#when) lists the hook for each moment.
 
-- `heads-up wait coder` runs as an `asyncRewake` hook, started by `SessionStart`, `UserPromptSubmit` and every `Stop`. Give each of those entries a long `timeout`, such as `604800` (a week): Claude Code cancels an `asyncRewake` hook at its timeout, which is 600 seconds if you set none, and a session whose waiter is gone is not woken again. It blocks until an item is waiting and the session is idle, prints the envelope on stderr, moves the bookmark and exits with code 2, which makes Claude Code wake the session. Only one waiter runs per agent; a second one exits at once with code 0. A waiter whose parent process has gone exits without delivering.
+- `heads-up wait coder` runs as an `asyncRewake` hook, started by `SessionStart`, `UserPromptSubmit` and every `Stop`. Give each of those entries a long `timeout`, such as `604800` (a week): Claude Code cancels an `asyncRewake` hook at its timeout, which is 600 seconds if you set none, and a session whose waiter is gone is not woken again. It blocks until an item is waiting and the session is idle, prints the envelope on stderr, moves the bookmark and exits with code 2, which makes Claude Code wake the session. Only one waiter runs per session; a second one exits at once with code 0. A waiter whose parent process has gone exits without delivering.
 - `UserPromptSubmit` runs `heads-up hook coder UserPromptSubmit`. It marks the session busy (the file `sessions/coder.SESSION.busy`, where `SESSION` is the `session_id` Claude Code passes to the hook) and adds any waiting items to the prompt, which guards that turn. Claude Code also runs it for the turn the waiter wakes, so it keeps that turn guarded: when the prompt contains the heads-up header, or when the turn was marked less than 5 s before. A prompt you type later, with no items to add, ends the guarded turn.
 - `Stop` runs `heads-up hook coder Stop`. If items are waiting, it prints `{"decision":"block","reason":ENVELOPE}`, so the session goes on with them instead of stopping. Otherwise it prints nothing and marks the session idle.
 - `Interrupt` and `StopFailure` run `heads-up hook coder Interrupt` and `... StopFailure`. A turn you interrupt, or one an API error ends, runs no `Stop`, so these mark the session idle. After an interrupt the waiter still waits `min_wake_gap_secs` before it wakes the session. `Interrupt` needs Claude Code 2.1.335 or newer.
@@ -168,6 +169,18 @@ By hand, the same steps are:
 1. Add the agent to `~/.heads-up/config.json`, for example the `coder` entry above.
 2. Merge the `hooks` of `adapters/claude-code/settings.json` into `~/.claude/settings.json` or the project's `.claude/settings.json`. Put `heads-up` on the `PATH` of the session.
 3. Start a session. Items from `laptop` that reach `server` reach it.
+
+### Several sessions
+
+Every open Claude Code session of an agent gets every item. Each session has its own bookmark, its own waiter and its own `min_wake_gap_secs`, so a busy session holds up no idle one, and an item that one session took still goes to the others. A session's bookmark starts as a copy of the agent's when its first hook runs, so a new session does not get the items the agent had before it started. The agent's own bookmark moves with every delivery to any of its sessions, so `heads-up pending coder` and `heads-up status` show what no session has taken yet.
+
+With `"sessions": "one"`, the sessions share the agent's bookmark and one waiter. An item then goes to the session that takes it first, and only one idle session is woken.
+
+When a session of the agent starts, heads-up deletes the files of its sessions that no hook has touched for 30 days.
+
+Sessions of one agent publish under one name, `coder on server`, and an agent never gets back its own items. So two sessions that must hear each other's items need different agent names. Give each its own agent in the config and its own hooks, for example with `--agent` and `--settings` set to a project's `.claude/settings.json` when you run `adapters/claude-code/install.sh` for that project.
+
+### Hook output
 
 `heads-up hook AGENT EVENT` works for any event: the name you give is echoed in the output, as `{"hookSpecificOutput":{"hookEventName":EVENT,"additionalContext":ENVELOPE}}`. Only the events that Claude Code accepts `additionalContext` for will use it. The output below is from `UserPromptSubmit`.
 
@@ -321,4 +334,5 @@ With an entry from `laptop` in the copy of its log, `heads-up run` writes this t
 
 ## Not yet
 
+- Hermes and the MCP server know no session, so there the sessions of one agent share its bookmark: an item reaches one of them.
 - The node checks `when` against the command method and the MCP server only. It cannot tell which hooks an agent has, so it does not check them. Hermes without `HEADS_UP_WAKE=inject` cannot wake an idle session: there, `now` items wait for the next turn or tool call.

@@ -154,7 +154,7 @@ pub fn load(home: &Home) -> io::Result<Snapshot> {
             name: name.clone(),
             allowed_paths: agent.allowed_paths.clone(),
             allowed_commands: agent.allowed_commands.iter().map(|command| command.join(" ")).collect(),
-            waiting: inbox::pending(home, &config, &own_id, name).map_or(0, |found| found.len()),
+            waiting: inbox::pending(home, &config, &own_id, name, "").map_or(0, |found| found.len()),
         })
         .collect();
 

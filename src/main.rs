@@ -19,6 +19,7 @@ mod node;
 mod peers;
 mod publish;
 mod report;
+mod sessions;
 mod status;
 mod topics;
 mod tui;

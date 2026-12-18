@@ -17,8 +17,9 @@ use crate::guard;
 use crate::home::Home;
 use crate::inbox::{self, Pending};
 use crate::item::{Entry, Kind};
-use crate::publish;
 use crate::own_id;
+use crate::publish;
+use crate::sessions;
 
 const WAIT_POLL: Duration = Duration::from_millis(100);
 const WAKE_TO_PROMPT: Duration = Duration::from_secs(5);
@@ -68,53 +69,60 @@ fn batch_if_configured(home: &Home, agent: &str, answer: Answer, moment: Moment)
     if !config::load(home)?.agents.contains_key(agent) {
         return Ok(None);
     }
-    pending_batch(home, agent, answer, moment)
+    pending_batch(home, agent, "", answer, moment)
 }
 
-pub fn pending_batch(home: &Home, agent: &str, answer: Answer, moment: Moment) -> io::Result<Option<Batch>> {
+pub fn pending_batch(home: &Home, agent: &str, reader: &str, answer: Answer, moment: Moment) -> io::Result<Option<Batch>> {
     let config = config::load(home)?;
     let settings = config::agent(&config, agent)?;
     if !allows(settings.when, moment) {
         return Ok(None);
     }
-    let found = inbox::pending(home, &config, &own_id(home), agent)?;
+    let found = inbox::pending(home, &config, &own_id(home), agent, reader)?;
     Ok(compose(home, &config, agent, settings, answer, found))
+}
+
+fn reader_of(home: &Home, agent: &str, session: &str) -> io::Result<Option<String>> {
+    Ok(config::load(home)?.agents.get(agent).map(|settings| settings.reader(session).to_string()))
 }
 
 pub fn print_pending(home: &Home, agent: &str) -> io::Result<()> {
     let config = config::load(home)?;
-    for found in inbox::pending(home, &config, &own_id(home), agent)? {
+    for found in inbox::pending(home, &config, &own_id(home), agent, "")? {
         println!("{}", found.line);
     }
     Ok(())
 }
 
 pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
-    let waiter = OpenOptions::new().create(true).truncate(false).write(true).open(home.waiter(agent))?;
+    let session = session_on_stdin();
+    let Some(reader) = reader_of(home, agent, &session)? else { return Ok(()) };
+    let waiter = OpenOptions::new().create(true).truncate(false).write(true).open(home.waiter(agent, &reader))?;
     match waiter.try_lock() {
         Ok(()) => {}
         Err(TryLockError::WouldBlock) => return Ok(()),
         Err(TryLockError::Error(error)) => return Err(error),
     }
-    let session = session_on_stdin();
+    let turn = inbox::take_turn(home, agent)?;
+    sessions::join(home, agent, &reader)?;
+    drop(turn);
     let parent = parent_id();
     let mut changes = Changes::new(home);
     while parent_id() == parent {
         // Claude Code starts a waiter beside the hook that marks the session busy, so look only after a pause.
         thread::sleep(WAIT_POLL);
-        if !config::load(home)?.agents.contains_key(agent) {
-            return Ok(());
-        }
+        let config = config::load(home)?;
+        let Some(settings) = config.agents.get(agent) else { return Ok(()) };
         if !home.busy(agent, &session).exists()
-            && !woken_too_recently(home, agent)?
+            && !marked_within(&home.woken(agent, &reader), Duration::from_secs(settings.min_wake_gap_secs))
             && changes.worth_a_look()
             && let _turn = inbox::take_turn(home, agent)?
-            && let Some(batch) = pending_batch(home, agent, Answer::Command, Moment::Arrival)?
+            && let Some(batch) = pending_batch(home, agent, &reader, Answer::Command, Moment::Arrival)?
         {
-            fs::write(home.woken(agent), clock::now_utc())?;
+            fs::write(home.woken(agent, &reader), clock::now_utc())?;
             set_mark(&home.peer_turn(agent, &session), true)?;
             eprintln!("{}", batch.text);
-            inbox::mark_delivered(home, agent, &batch.entries, "wait")?;
+            inbox::mark_delivered(home, agent, &reader, &batch.entries, "wait")?;
             // Claude Code wakes the session only when an asyncRewake hook exits with 2.
             exit(2)
         }
@@ -148,15 +156,22 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
             set_mark(&busy, true)?;
         }
         "PreToolUse" => return guard_tool(home, agent, &peer_turn, &fields),
-        "Interrupt" => {
-            fs::write(home.woken(agent), clock::now_utc())?;
-            return set_mark(&busy, false);
-        }
         "StopFailure" => return set_mark(&busy, false),
         _ => {}
     }
+    let Some(reader) = reader_of(home, agent, &session)? else {
+        return if matches!(event, "Stop" | "Interrupt") { set_mark(&busy, false) } else { Ok(()) };
+    };
+    if event == "Interrupt" {
+        fs::write(home.woken(agent, &reader), clock::now_utc())?;
+        return set_mark(&busy, false);
+    }
     let _turn = inbox::take_turn(home, agent)?;
-    let Some(batch) = batch_if_configured(home, agent, Answer::Command, moment)? else {
+    sessions::join(home, agent, &reader)?;
+    if event == "SessionStart" {
+        sessions::forget_old(home, agent)?;
+    }
+    let Some(batch) = pending_batch(home, agent, &reader, Answer::Command, moment)? else {
         return if event == "Stop" { set_mark(&busy, false) } else { Ok(()) };
     };
     set_mark(&peer_turn, true)?;
@@ -169,7 +184,7 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
         json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": batch.text } })
     };
     println!("{output}");
-    inbox::mark_delivered(home, agent, &batch.entries, "hook")
+    inbox::mark_delivered(home, agent, &reader, &batch.entries, "hook")
 }
 
 fn session_on_stdin() -> String {
@@ -195,7 +210,7 @@ pub fn hermes_hook(home: &Home, agent: &str, moment: Moment) -> io::Result<()> {
         return Ok(());
     };
     println!("{}", json!({ "context": batch.text }));
-    inbox::mark_delivered(home, agent, &batch.entries, "hermes-hook")
+    inbox::mark_delivered(home, agent, "", &batch.entries, "hermes-hook")
 }
 
 const MIN_TEXT_KEPT: usize = 200;
@@ -410,11 +425,6 @@ fn allowed(home: &Home, agent: &str) -> guard::Allowed {
         commands: agent.as_ref().map(|agent| agent.allowed_commands.clone()).unwrap_or_default(),
         paths: agent.map(|agent| agent.allowed_paths).unwrap_or_default(),
     }
-}
-
-fn woken_too_recently(home: &Home, agent: &str) -> io::Result<bool> {
-    let gap = Duration::from_secs(config::agent(&config::load(home)?, agent)?.min_wake_gap_secs);
-    Ok(marked_within(&home.woken(agent), gap))
 }
 
 fn marked_within(path: &Path, window: Duration) -> bool {

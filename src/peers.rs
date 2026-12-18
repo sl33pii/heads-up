@@ -93,8 +93,13 @@ fn forget(home: &Home, id: &str) -> io::Result<()> {
         return Ok(());
     }
     let mut files = vec![home.copy_of(id), home.catching_up(id), home.blocked(id)];
-    let agents = fs::read_dir(home.bookmarks_folder()).into_iter().flatten().flatten();
-    files.extend(agents.flat_map(|agent| [agent.path().join(id), agent.path().join(format!("{id}.new"))]));
+    for agent in fs::read_dir(home.bookmarks_folder()).into_iter().flatten().flatten() {
+        let agent_name = agent.file_name().to_string_lossy().into_owned();
+        let sessions = fs::read_dir(home.session_bookmarks_folder(&agent_name)).into_iter().flatten().flatten();
+        for bookmarks in std::iter::once(agent.path()).chain(sessions.map(|session| session.path())) {
+            files.extend([bookmarks.join(id), bookmarks.join(format!("{id}.new"))]);
+        }
+    }
     for file in files {
         match fs::remove_file(&file) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),

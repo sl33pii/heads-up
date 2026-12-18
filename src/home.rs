@@ -3,6 +3,8 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+const SESSION_MARKS: [&str; 5] = ["busy", "peer-turn", "given-at-start", "waiter", "woken"];
+
 #[derive(Clone)]
 pub struct Home {
     root: PathBuf,
@@ -45,8 +47,16 @@ impl Home {
         self.root.join("bookmarks")
     }
 
-    pub fn bookmark(&self, agent: &str, source: &str) -> PathBuf {
-        self.bookmarks_folder().join(agent).join(source)
+    pub fn bookmarks(&self, agent: &str, reader: &str) -> PathBuf {
+        if reader.is_empty() { self.bookmarks_folder().join(agent) } else { self.session_bookmarks_folder(agent).join(reader) }
+    }
+
+    pub fn session_bookmarks_folder(&self, agent: &str) -> PathBuf {
+        self.bookmarks_folder().join(agent).join("sessions")
+    }
+
+    pub fn bookmark(&self, agent: &str, reader: &str, source: &str) -> PathBuf {
+        self.bookmarks(agent, reader).join(source)
     }
 
     pub fn blocked(&self, peer: &str) -> PathBuf {
@@ -77,21 +87,25 @@ impl Home {
         self.session_mark(agent, session, "given-at-start")
     }
 
-    pub fn woken(&self, agent: &str) -> PathBuf {
-        self.root.join("sessions").join(format!("{agent}.woken"))
+    pub fn woken(&self, agent: &str, reader: &str) -> PathBuf {
+        self.session_mark(agent, reader, "woken")
     }
 
     pub fn delivering(&self, agent: &str) -> PathBuf {
-        self.root.join("sessions").join(format!("{agent}.delivering"))
+        self.sessions_folder().join(format!("{agent}.delivering"))
+    }
+
+    pub fn waiter(&self, agent: &str, reader: &str) -> PathBuf {
+        self.session_mark(agent, reader, "waiter")
     }
 
     fn session_mark(&self, agent: &str, session: &str, mark: &str) -> PathBuf {
         let name = if session.is_empty() { format!("{agent}.{mark}") } else { format!("{agent}.{session}.{mark}") };
-        self.root.join("sessions").join(name)
+        self.sessions_folder().join(name)
     }
 
-    pub fn waiter(&self, agent: &str) -> PathBuf {
-        self.root.join("sessions").join(format!("{agent}.waiter"))
+    pub fn sessions_folder(&self) -> PathBuf {
+        self.root.join("sessions")
     }
 
     pub fn status(&self) -> PathBuf {
@@ -105,4 +119,9 @@ impl Home {
     pub fn deliveries(&self) -> PathBuf {
         self.root.join("deliveries.jsonl")
     }
+}
+
+pub fn session_of_mark<'a>(agent: &str, file_name: &'a str) -> Option<&'a str> {
+    let (session, mark) = file_name.strip_prefix(agent)?.strip_prefix('.')?.split_once('.')?;
+    (!session.is_empty() && SESSION_MARKS.contains(&mark)).then_some(session)
 }

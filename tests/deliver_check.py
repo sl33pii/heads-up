@@ -855,4 +855,66 @@ age(f"{home}/sessions/coder.s.peer-turn", 60)
 event(home, "UserPromptSubmit", "s", prompt="thanks")
 assert not held(home, "s"), "the owner's prompt still ends the guarded turn"
 
+
+def session_waiter(home, session):
+    w = sp.Popen([B, "--home", home, "wait", "coder"], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE, text=True)
+    w.stdin.write(json.dumps({"session_id": session}))
+    w.stdin.close()
+    return w
+
+
+home = make_home({"coder": {"min_wake_gap_secs": 5}})
+receive(home, entry(1, "old news"))
+stop_reason(home)
+event(home, "SessionStart", "a", source="startup")
+event(home, "SessionStart", "b", source="startup")
+waiters = {session: session_waiter(home, session) for session in "ab"}
+time.sleep(.8)
+assert all(w.poll() is None for w in waiters.values()), "a new session does not get what the agent had before it started"
+r = run(home, "wait", "coder", stdin=json.dumps({"session_id": "a"}))
+assert (r.returncode, r.stderr) == (0, ""), "one waiter per session"
+receive(home, entry(2, "the port moved"))
+for session, w in waiters.items():
+    out, err = w.communicate(timeout=5)
+    assert w.returncode == 2 and "the port moved" in err and "old news" not in err, (session, err)
+assert sorted((e["session"], e["seq"]) for e in lines(home + "/deliveries.jsonl") if "session" in e) == [("a", 2), ("b", 2)]
+assert bookmark(home, "coder") == "2" and ok(home, "pending", "coder").stdout == "", "the agent's bookmark moves with each session"
+event(home, "SessionStart", "c", source="startup")
+event(home, "UserPromptSubmit", "a", prompt="fix the tests")
+w = session_waiter(home, "c")
+receive(home, entry(3, "while a works"))
+out, err = w.communicate(timeout=5)
+assert w.returncode == 2 and "while a works" in err and "the port moved" not in err, err
+assert "while a works" in json.loads(event(home, "Stop", "a"))["reason"], "a busy session gets the item when its turn ends"
+assert ok(home, "hermes-hook", "coder").stdout.strip() == "{}", "a path without a session goes by the agent's bookmark"
+ok(home, "revoke", "server")
+ok(home, "approve", SERVER, "server")
+receive(home, entry(1, "old news"), entry(2, "the port moved"), entry(3, "while a works"))
+reason = json.loads(event(home, "Stop", "b"))["reason"]
+assert all(text in reason for text in ["old news", "the port moved", "while a works"]), "revoke forgets every session's bookmark too"
+
+home = make_home({"coder": {"sessions": "one", "min_wake_gap_secs": 0}})
+event(home, "SessionStart", "a", source="startup")
+event(home, "SessionStart", "b", source="startup")
+w = session_waiter(home, "a")
+time.sleep(.8)
+r = run(home, "wait", "coder", stdin=json.dumps({"session_id": "b"}))
+assert (r.returncode, r.stderr) == (0, ""), "with one, the sessions share one waiter"
+receive(home, entry(1, "for one of them"))
+out, err = w.communicate(timeout=5)
+assert w.returncode == 2 and "for one of them" in err, err
+assert event(home, "Stop", "b") == "", "with one, an item reaches one session"
+
+home = make_home()
+for session in ["old", "touched", "recent"]:
+    event(home, "SessionStart", session, source="startup")
+    event(home, "UserPromptSubmit", session, prompt="hello")
+files_of = lambda session: [f"{home}/sessions/coder.{session}.busy", f"{home}/bookmarks/coder/sessions/{session}"]
+for path in files_of("old") + files_of("touched"):
+    age(path, 31 * 24 * 3600)
+event(home, "PostToolUse", "touched")
+event(home, "SessionStart", "new", source="startup")
+assert not any(os.path.exists(path) for path in files_of("old")), "a session untouched for 30 days is forgotten"
+assert all(os.path.exists(path) for path in files_of("touched") + files_of("recent")), "a session that ran a hook since is kept whole"
+
 print("ALL PASS")

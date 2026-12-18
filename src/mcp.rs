@@ -95,10 +95,10 @@ fn call_tool(home: &Home, agent: &str, request: &Value) -> Result<Value, Value> 
 
 fn check_messages(home: &Home, agent: &str) -> io::Result<String> {
     let _turn = inbox::take_turn(home, agent)?;
-    let Some(batch) = deliver::pending_batch(home, agent, Answer::Tool, Moment::Asked)? else {
+    let Some(batch) = deliver::pending_batch(home, agent, "", Answer::Tool, Moment::Asked)? else {
         return Ok("No new messages.".to_string());
     };
-    inbox::mark_delivered(home, agent, &batch.entries, "mcp")?;
+    inbox::mark_delivered(home, agent, "", &batch.entries, "mcp")?;
     Ok(batch.text)
 }
 
