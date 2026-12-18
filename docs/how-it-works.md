@@ -152,6 +152,8 @@ Errors that end a connection go to stderr as `connection ended: REASON`.
 | `catching-up/ID` | Exists while the node is still receiving what peer `ID` had when the link started. Agents get nothing while one exists. |
 | `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |
 | `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`. |
+| `status.json` | Written by the running node on every event except `received`: `node` (`pid`, `listening`, `since_ms`) and `devices`, one entry per device id with `addr`, `state` (`discovered`, `connected`, `disconnected`, `unreachable`, `refused` or `blocked`), `since_ms` and `detail` (the error or the reason). It describes the last run, so read it together with `node.lock`. |
+| `node.lock` | Locked by the running node. A second `heads-up run` on the same home stops with `another node is already running`, and a program that can take the lock knows no node is running. |
 
 ## Not yet
 

@@ -4,6 +4,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+use crate::identity;
+
 const PORT: u16 = 21500;
 const INTERVAL: Duration = Duration::from_secs(1);
 const ADDRESS_CHECK: Duration = Duration::from_millis(100);
@@ -44,7 +46,7 @@ pub fn start(id: &str, tcp_port: u16, heard: impl Fn(String, SocketAddr, u64) ->
             else {
                 continue;
             };
-            if device != me && !sender.ip().is_unspecified() && heard(device.to_string(), SocketAddr::new(sender.ip(), port as u16), started) {
+            if identity::is_id(device) && device != me && !sender.ip().is_unspecified() && heard(device.to_string(), SocketAddr::new(sender.ip(), port as u16), started) {
                 answer(&socket);
             }
         }

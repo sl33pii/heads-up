@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 
 cargo build --locked
+cargo test --locked
 python3 tests/deliver_check.py
 python3 tests/commands_check.py
 python3 tests/node_check.py

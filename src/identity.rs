@@ -31,6 +31,10 @@ pub fn load_or_create(path: &Path) -> Identity {
     }
 }
 
+pub fn is_id(text: &str) -> bool {
+    text.len() == 64 && text.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

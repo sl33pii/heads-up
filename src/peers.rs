@@ -2,6 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 
 use crate::home::Home;
+use crate::identity;
 
 pub struct Peer {
     pub id: String,
@@ -41,7 +42,7 @@ pub fn name_of(home: &Home, id: &str) -> String {
 
 pub fn approve(home: &Home, id: &str, name: Option<&str>) -> io::Result<()> {
     let id = id.trim().to_lowercase();
-    if id.len() != 64 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+    if !identity::is_id(&id) {
         return Err(io::Error::other(format!("not a device id: {id}")));
     }
     if let Some(name) = name.filter(|name| name.is_empty() || name.contains(char::is_whitespace)) {

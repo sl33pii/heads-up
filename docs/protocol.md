@@ -19,7 +19,7 @@ Each node broadcasts one UDP packet to `255.255.255.255:21500`. The body is a JS
 | Field | Meaning |
 |---|---|
 | `heads-up` | The protocol version, 0. The receiver does not check it. |
-| `device` | The sender's device id: 64 hex digits, its Noise public key. |
+| `device` | The sender's device id: 64 hex digits, its Noise public key. A node ignores an announcement with anything else here. |
 | `port` | The TCP port the sender listens on, 21501. |
 | `started` | Nanoseconds since the Unix epoch when the node started. |
 

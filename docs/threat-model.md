@@ -47,4 +47,5 @@ The owner's own machine, if compromised, is out of scope: it already holds every
 - A paired machine can replace or retract any fact, another machine's included. Only changes made without seeing each other are held as conflicts.
 - Revoking a device: removing its id stops new items, but what it already sent stays until the owner deletes it.
 - Traffic analysis on the LAN: which machines talk, and when.
+- A stranger on the LAN can announce any number of invented device ids. The node never dials them, but it keeps each one in memory and in `status.json`, and `heads-up tui` lists them as unpaired devices. Compare the whole id before you approve one.
 - Prompt injection that a model follows anyway. Layers 2 and 3 reduce it; only a human approving actions stops it.

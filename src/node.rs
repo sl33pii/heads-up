@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use std::fs;
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io;
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -11,12 +12,13 @@ use serde_json::{Value, json};
 
 use crate::channel::{self, Reader, Result, Writer};
 use crate::discovery;
-use crate::events::emit;
+use crate::events;
 use crate::home::Home;
 use crate::identity::{self, Identity};
 use crate::item;
 use crate::log;
 use crate::peers;
+use crate::status::Status;
 
 const TCP_PORT: u16 = 21501;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -39,12 +41,22 @@ struct Node {
     have: Mutex<HashMap<String, u64>>,
     catching_up_to: Mutex<HashMap<String, u64>>,
     next_link: AtomicU64,
+    status: Mutex<Status>,
 }
 
 struct Link {
     number: u64,
     address: SocketAddr,
     stream: TcpStream,
+}
+
+pub fn lock(home: &Home) -> io::Result<File> {
+    let file = OpenOptions::new().create(true).truncate(false).write(true).open(home.node_lock())?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(io::Error::other(format!("another node is already running on {}", home.node_lock().display()))),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
 }
 
 pub fn run(home: Home) {
@@ -55,7 +67,7 @@ pub fn run(home: Home) {
         }
     }
     let node = Arc::new(Node {
-        home,
+        home: home.clone(),
         identity,
         heard: Mutex::new(HashMap::new()),
         dialing: Mutex::new(HashSet::new()),
@@ -64,10 +76,11 @@ pub fn run(home: Home) {
         have: Mutex::new(HashMap::new()),
         catching_up_to: Mutex::new(HashMap::new()),
         next_link: AtomicU64::new(0),
+        status: Mutex::new(Status::new(home.status())),
     });
 
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, TCP_PORT)).expect("cannot listen");
-    emit(json!({"event": "listening", "addr": listener.local_addr().unwrap().to_string()}));
+    node.emit(json!({"event": "listening", "addr": listener.local_addr().unwrap().to_string()}));
 
     let listening = node.clone();
     discovery::start(&node.identity.id, TCP_PORT, move |peer, address, started| listening.heard(peer, address, started));
@@ -79,11 +92,18 @@ pub fn run(home: Home) {
 }
 
 impl Node {
+    fn emit(&self, event: Value) {
+        let event = events::emit(event);
+        if event["event"] != "received" {
+            self.status.lock().unwrap().record(&event);
+        }
+    }
+
     fn heard(self: &Arc<Self>, peer: String, address: SocketAddr, started: u64) -> bool {
         let before = self.heard.lock().unwrap().insert(peer.clone(), (address, started));
         let is_news = before != Some((address, started));
         if is_news {
-            emit(json!({"event": "discovered", "peer": peer, "addr": address.to_string()}));
+            self.emit(json!({"event": "discovered", "peer": peer, "addr": address.to_string()}));
         }
         let changed = before.is_some() && is_news;
         if changed {
@@ -113,7 +133,7 @@ impl Node {
                     Ok(stream) => node.serve(stream, Some(&peer)),
                     Err(error) => {
                         if node.unreachable.lock().unwrap().insert(peer.clone()) {
-                            emit(json!({"event": "unreachable", "peer": peer, "addr": announced.0.to_string(), "error": error.to_string()}));
+                            node.emit(json!({"event": "unreachable", "peer": peer, "addr": announced.0.to_string(), "error": error.to_string()}));
                         }
                     }
                 }
@@ -143,11 +163,11 @@ impl Node {
             return Err(format!("{address} answered as {peer}").into());
         }
         if !peers::is_approved(&self.home, &peer) {
-            emit(json!({"event": "refused", "peer": peer, "reason": "not approved"}));
+            self.emit(json!({"event": "refused", "peer": peer, "reason": "not approved"}));
             return Ok(());
         }
         if peers::is_blocked(&self.home, &peer) {
-            emit(json!({"event": "refused", "peer": peer, "reason": "blocked", "file": self.home.blocked(&peer)}));
+            self.emit(json!({"event": "refused", "peer": peer, "reason": "blocked", "file": self.home.blocked(&peer)}));
             return Ok(());
         }
 
@@ -165,7 +185,7 @@ impl Node {
 
         stream.set_read_timeout(Some(IDLE_TIMEOUT))?;
         let number = self.register(&peer, address, &stream)?;
-        emit(json!({"event": "connected", "peer": peer}));
+        self.emit(json!({"event": "connected", "peer": peer}));
 
         let stop = Arc::new(AtomicBool::new(false));
         let sender = {
@@ -182,7 +202,7 @@ impl Node {
         let _ = sender.join();
         if self.unregister(&peer, number) {
             self.stop_catching_up(&peer);
-            emit(json!({"event": "disconnected", "peer": peer}));
+            self.emit(json!({"event": "disconnected", "peer": peer}));
         }
         outcome
     }
@@ -248,8 +268,8 @@ impl Node {
         if entry.seq <= last {
             let stored = log::lines(copy).into_iter().nth(entry.seq as usize - 1);
             if stored.as_deref() != Some(line) {
-                emit(json!({"event": "equivocation", "peer": peer, "seq": entry.seq}));
                 peers::block(&self.home, peer, &format!("sent two different entries with seq {}", entry.seq))?;
+                self.emit(json!({"event": "equivocation", "peer": peer, "seq": entry.seq}));
                 return Err("the peer sent two different entries with the same seq".into());
             }
             return Ok(());
@@ -261,11 +281,11 @@ impl Node {
         have.insert(peer.to_string(), entry.seq);
         drop(have);
 
-        emit(json!({"event": "received", "from": peer, "seq": entry.seq}));
+        self.emit(json!({"event": "received", "from": peer, "seq": entry.seq}));
         let target = self.catching_up_to.lock().unwrap().get(peer).copied();
         if target.is_some_and(|target| entry.seq >= target) {
             self.stop_catching_up(peer);
-            emit(json!({"event": "caught-up", "peer": peer, "seq": entry.seq}));
+            self.emit(json!({"event": "caught-up", "peer": peer, "seq": entry.seq}));
         }
         Ok(())
     }

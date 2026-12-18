@@ -171,6 +171,22 @@ try:
     time.sleep(1)
     unreachable = [e for e in laptop.events[mark:] if e["event"] == "unreachable"]
     assert len(unreachable) == 1 and "error" in unreachable[0], f"one event per outage, not per announcement: {unreachable}"
+    status = json.load(open(f"{laptop_home}/status.json"))
+    assert status["node"]["listening"] == "0.0.0.0:21501", status["node"]
+    assert status["devices"][server_id]["state"] == "connected" and status["devices"][server_id]["addr"] == "10.9.0.11:21501", status
+    assert status["devices"][ghost]["state"] == "unreachable" and "refused" in status["devices"][ghost]["detail"], status
+    second = sp.run(["ip", "netns", "exec", "laptop", HEADS_UP, "--home", laptop_home, "run"], capture_output=True, text=True, timeout=10)
+    assert second.returncode != 0 and "another node is already running" in second.stderr, second
+
+    mark = len(laptop.events)
+    junk = "../not a device id"
+    shout = (f"import socket\n"
+             f"s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+             f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)\n"
+             f"s.sendto(b'{{\"heads-up\":0,\"device\":\"{junk}\",\"port\":21501,\"started\":3}}', ('10.9.0.255', 21500))\n")
+    sp.run(["ip", "netns", "exec", "server", sys.executable, "-c", shout], check=True)
+    time.sleep(1)
+    assert not [e for e in laptop.events[mark:] if e.get("peer") == junk], "an announcement without a device id was taken as a peer"
 
     ip("netns", "add", "bare")
     ip("link", "add", "vbare", "type", "veth", "peer", "name", "en", "netns", "bare")

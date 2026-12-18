@@ -17,6 +17,8 @@ mod mcp;
 mod node;
 mod peers;
 mod publish;
+mod status;
+mod tui;
 
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -50,7 +52,10 @@ Deliver to an agent:
   hermes-hook AGENT         print items as a Hermes Agent shell hook's output
   mcp AGENT                 serve an MCP server with check_messages and publish tools
   allowed AGENT             exit 0 if the command on stdin may run in a turn that items started
-  readable AGENT            exit 0 if the path on stdin may be read in a turn that items started";
+  readable AGENT            exit 0 if the path on stdin may be read in a turn that items started
+
+View and decide:
+  tui                       open a terminal view of machines, items, conflicts and shared topics";
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -73,6 +78,7 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["approve", device] => peers::approve(&home, device, None)?,
         ["approve", device, name] => peers::approve(&home, device, Some(name))?,
         ["run"] => {
+            let _running = node::lock(&home)?;
             commands::start(&home)?;
             decide::start(&home, &own_id(&home));
             node::run(home);
@@ -98,6 +104,7 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["hook", agent, event] => deliver::hook(&home, agent, event)?,
         ["hermes-hook", agent] => deliver::hermes_hook(&home, agent)?,
         ["mcp", agent] => mcp::serve(&home, agent)?,
+        ["tui"] => tui::run(&home)?,
         _ => {
             eprintln!("{USAGE}");
             exit(2);

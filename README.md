@@ -17,6 +17,7 @@ Early. The `heads-up` program in this folder works between two machines on one n
 
 - [Install and pair two machines](docs/install.md)
 - [How it works](docs/how-it-works.md): the path of one message
+- [The terminal view](docs/tui.md): `heads-up tui`
 - [Protocol](docs/protocol.md)
 - [Connect an agent](docs/agents.md), or write an adapter for a new one
 - [Threat model](docs/threat-model.md)

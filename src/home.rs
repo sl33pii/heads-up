@@ -69,6 +69,14 @@ impl Home {
         self.root.join("sessions").join(format!("{agent}.waiter"))
     }
 
+    pub fn status(&self) -> PathBuf {
+        self.root.join("status.json")
+    }
+
+    pub fn node_lock(&self) -> PathBuf {
+        self.root.join("node.lock")
+    }
+
     pub fn deliveries(&self) -> PathBuf {
         self.root.join("deliveries.jsonl")
     }

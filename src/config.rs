@@ -93,6 +93,12 @@ pub fn load(home: &Home) -> io::Result<Config> {
     serde_json::from_str(&text).map_err(|error| io::Error::other(format!("{} is not valid: {error}", home.config().display())))
 }
 
+pub fn save(home: &Home, config: &Config) -> io::Result<()> {
+    let unfinished = home.config().with_extension("json.new");
+    fs::write(&unfinished, serde_json::to_string_pretty(config)? + "\n")?;
+    fs::rename(unfinished, home.config())
+}
+
 pub fn create(home: &Home, name: &str) -> io::Result<()> {
     if home.config().exists() {
         return Ok(());
