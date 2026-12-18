@@ -61,7 +61,7 @@ Each decision is published as an item that replaces every side, like `heads-up p
 
 ## 4 Sharing
 
-The topics this machine shares, and below them, for each agent, how many items wait for it and the paths and commands it may use in a turn that items started. The second part is read-only: edit `config.json` to change it.
+The topics this machine shares, and below them, for each agent, how many items wait for it and the paths and commands it may use in a turn that carries items. The second part is read-only: edit `config.json` to change it.
 
 | Key | Action |
 |---|---|

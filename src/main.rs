@@ -60,8 +60,8 @@ Deliver to an agent:
                             print items as a Hermes Agent hook's output; MOMENT is
                             mid-turn (the default), turn-start or session-start
   mcp AGENT                 serve an MCP server with check_messages and publish tools
-  allowed AGENT             exit 0 if the command on stdin may run in a turn that items started
-  readable AGENT            exit 0 if the path on stdin may be read in a turn that items started
+  allowed AGENT             exit 0 if the command on stdin may run in a turn that carries items
+  readable AGENT            exit 0 if the path on stdin may be read in a turn that carries items
 
 View and decide:
   status                    print the node, the machines, the shared topics and what waits for each agent

@@ -17,7 +17,7 @@ pub fn draw(app: &App, frame: &mut Frame, area: Rect) {
     if lines.is_empty() {
         lines.push("No agents configured.".to_string());
     }
-    text_box(frame, bottom, "What agents may do in a turn that items started (edit config.json to change)", lines, 0);
+    text_box(frame, bottom, "What agents may do in a turn that carries items (edit config.json to change)", lines, 0);
 }
 
 fn list_or_none(entries: &[String]) -> String {
