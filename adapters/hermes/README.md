@@ -8,7 +8,7 @@ Hands heads-up items to a Hermes Agent session, and makes turns that items start
 2. Copy this folder to `$HERMES_HOME/plugins/heads-up`.
 3. Add `heads-up` to `plugins.enabled` in Hermes's config.
 4. Set these in Hermes's environment:
-   - `HEADS_UP_BIN`: the path of the `heads-up` binary (default `heads-up`).
+   - `HEADS_UP_BIN`: the path of the `heads-up` binary. Without it the plugin looks on the `PATH`, then for `~/.local/bin/heads-up`, because Hermes may run without your shell's `PATH`.
    - `HEADS_UP_AGENT`: the agent's name in the heads-up config (default `hermes`).
 
 ## How items arrive

@@ -643,4 +643,27 @@ for name in ["Interrupt", "StopFailure"]:
     waited = time.time() - began
     assert waited > .5 or name == "StopFailure", f"woken {waited:.2f} s after the owner interrupted"
 
+def load_plugin(**environment):
+    before = dict(os.environ)
+    os.environ.pop("HEADS_UP_BIN", None)
+    os.environ.update(environment)
+    spec = importlib.util.spec_from_file_location("plugin_again", os.path.join(ROOT, "adapters/hermes/__init__.py"))
+    plugin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plugin)
+    os.environ.clear()
+    os.environ.update(before)
+    return plugin
+
+
+installed = tempfile.mkdtemp()
+os.makedirs(f"{installed}/.local/bin")
+os.symlink(B, f"{installed}/.local/bin/heads-up")
+found = load_plugin(HOME=installed, PATH="/usr/bin:/bin").HEADS_UP
+assert found == f"{installed}/.local/bin/heads-up", f"an agent's PATH may lack the install folder: {found}"
+
+lost = load_plugin(HEADS_UP_BIN=f"{installed}/nowhere")
+lost.turns_with_peer_items.add("t")
+for tool, args in [("terminal", {"command": "cat /etc/os-release"}), ("read_file", {"path": "/etc/os-release"})]:
+    assert lost.guard_peer_turn(tool, args, turn_id="t")["action"] == "block", f"{tool} must stay held when heads-up cannot be run"
+
 print("ALL PASS")

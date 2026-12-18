@@ -1,11 +1,12 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
 
-HEADS_UP = os.environ.get("HEADS_UP_BIN", "heads-up")
+HEADS_UP = os.environ.get("HEADS_UP_BIN") or shutil.which("heads-up") or os.path.expanduser("~/.local/bin/heads-up")
 AGENT = os.environ.get("HEADS_UP_AGENT", "hermes")
 HEADER = "heads-up: new items from paired machines."
 FREE_TOOLS = set(os.environ.get("HEADS_UP_FREE_TOOLS", "mcp__heads_up__publish").split(","))
@@ -25,18 +26,25 @@ def guard_peer_turn(tool_name=None, args=None, turn_id=None, **_):
     return {"action": "block", "message": "Not run: a paired machine's message is part of this turn, so it can only reply, read the files and run the commands the owner allowed. Propose the action in your answer instead; the owner decides."}
 
 
+def heads_up_agrees(question, subject):
+    try:
+        return subprocess.run([HEADS_UP, question, AGENT], input=subject, capture_output=True, text=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def is_allowed_command(tool_name, args):
     command = (args or {}).get("command")
     if tool_name != "terminal" or not isinstance(command, str) or (args or {}).get("background"):
         return False
-    return subprocess.run([HEADS_UP, "allowed", AGENT], input=command, capture_output=True, text=True, timeout=10).returncode == 0
+    return heads_up_agrees("allowed", command)
 
 
 def is_readable(tool_name, args):
     if tool_name not in ("read_file", "search_files"):
         return False
     path = os.path.abspath((args or {}).get("path") or ".")
-    return subprocess.run([HEADS_UP, "readable", AGENT], input=path, capture_output=True, text=True, timeout=10).returncode == 0
+    return heads_up_agrees("readable", path)
 
 
 def note_items_in_result(tool_name=None, args=None, result=None, turn_id=None, **_):
