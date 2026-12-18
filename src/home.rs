@@ -73,6 +73,10 @@ impl Home {
         self.root.join("sessions").join(format!("{agent}.woken"))
     }
 
+    pub fn delivering(&self, agent: &str) -> PathBuf {
+        self.root.join("sessions").join(format!("{agent}.delivering"))
+    }
+
     fn session_mark(&self, agent: &str, session: &str, mark: &str) -> PathBuf {
         let name = if session.is_empty() { format!("{agent}.{mark}") } else { format!("{agent}.{session}.{mark}") };
         self.root.join("sessions").join(name)

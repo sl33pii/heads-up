@@ -614,4 +614,11 @@ assert plugin.guard_peer_turn("terminal", touch, turn_id="t2") is None
 plugin.note_items_in_result(tool_name="mcp__heads_up__check_messages", result=HEADER + " ...", turn_id="t3")
 assert plugin.guard_peer_turn("terminal", touch, turn_id="t3")["action"] == "block"
 
+home = make_home()
+for seq in range(1, 11):
+    receive(home, entry(seq, f"note {seq}"))
+    together = [sp.Popen([B, "--home", home, "hermes-hook", "coder"], stdin=sp.DEVNULL, stdout=sp.PIPE, text=True) for _ in range(8)]
+    given = [p.communicate(timeout=10)[0] for p in together]
+    assert sum("context" in out for out in given) == 1, f"item {seq} was handed out {sum('context' in out for out in given)} times"
+
 print("ALL PASS")

@@ -71,6 +71,7 @@ pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
         if !home.busy(agent, &session).exists()
             && !woken_too_recently(home, agent)?
             && changes.worth_a_look()
+            && let _turn = inbox::take_turn(home, agent)?
             && let Some(batch) = pending_batch(home, agent, Answer::Command)?
         {
             fs::write(home.woken(agent), clock::now_utc())?;
@@ -105,6 +106,7 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
         "PreToolUse" => return guard_tool(home, agent, &peer_turn, &fields),
         _ => {}
     }
+    let _turn = inbox::take_turn(home, agent)?;
     let Some(batch) = pending_batch(home, agent, Answer::Command)? else {
         return if event == "Stop" { set_mark(&busy, false) } else { Ok(()) };
     };
@@ -135,6 +137,7 @@ fn session_of(hook_input: &Value) -> String {
 
 pub fn hermes_hook(home: &Home, agent: &str) -> io::Result<()> {
     io::stdin().read_to_end(&mut Vec::new())?;
+    let _turn = inbox::take_turn(home, agent)?;
     let Some(batch) = pending_batch(home, agent, Answer::Command)? else {
         println!("{}", json!({}));
         return Ok(());

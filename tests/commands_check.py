@@ -136,6 +136,27 @@ until(lambda: node.bookmark("slow", LAPTOP) == 1, "delivery after a timeout", 20
 assert len(lines(count)) == 2
 assert "no exit after 1 s" in node.stop()
 
+texts, go = f"{WORK}/texts", f"{WORK}/go"
+waits = script("waits", f'text=$(sed -n \'s/.*"text": "\\([^"]*\\)".*/\\1/p\')\necho "$text" >> {texts}\nwhile [ "$text" = slow-one ] && [ ! -e {go} ]; do sleep 0.05; done\n')
+node = Node("replaced", {"waits": agent([waits])})
+append(node.home, LAPTOP, entry(LAPTOP, 1, text="slow-one"), entry(LAPTOP, 2, text="port-5432"))
+until(lambda: lines(texts) == ["slow-one"], "the first command to start")
+replacement = json.loads(entry(LAPTOP, 3, text="port-6000"))
+replacement["item"]["replaces"] = [{"from": LAPTOP, "seq": 2}]
+append(node.home, LAPTOP, json.dumps(replacement) + "\n")
+open(go, "w").close()
+until(lambda: node.bookmark("waits", LAPTOP) == 3, "the replacement")
+settle()
+node.stop()
+assert lines(texts) == ["slow-one", "port-6000"], f"an item replaced while a command ran was still handed over: {lines(texts)}"
+
+tries = f"{WORK}/tries"
+node = Node("backoff", {"broken": agent([script("broken", f'cat > /dev/null\necho x >> {tries}\nexit 1\n')])})
+append(node.home, LAPTOP, entry(LAPTOP, 1))
+time.sleep(8)
+node.stop()
+assert 3 <= len(lines(tries)) <= 5, f"a command that keeps failing ran {len(lines(tries))} times in 8 s"
+
 late = f"{WORK}/late.sha"
 added = f"{WORK}/added.sha"
 node = Node("edit", {"edit": agent(["false"])})

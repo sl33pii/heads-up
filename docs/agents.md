@@ -166,7 +166,7 @@ Use this for an agent that nobody planned for, in any language, with a config li
 What the command gets:
 
 - The entry as one JSON line, the same line as in the log, followed by a newline, on stdin. Nothing goes into the arguments, the environment or a file name. This is raw entry JSON, not the envelope, so the script decides how to present the text.
-- Exit code 0 means the agent has the item, and the bookmark moves. Any other exit, a failure to start, or `timeout_secs` makes `run` try the same entry again after a second and hold back the later ones. A command can see an item twice. It never misses one.
+- Exit code 0 means the agent has the item, and the bookmark moves. Any other exit, a failure to start, or `timeout_secs` makes `run` try the same entry again after a second, then after two, four and so on up to a minute, and hold back the later ones. An item replaced before its turn came is not handed over. A command can see an item twice. It never misses one.
 - An entry longer than `max_chars`, counted over the whole JSON line, is skipped, marked as delivered and named on stderr. The command never gets a shortened entry.
 - One line per run on stderr: `heads-up: NAME: delivered REF`, `skipped REF`, or `REF failed, trying again: REASON`. The command's own stdout is discarded.
 - One command runs at a time for each agent.

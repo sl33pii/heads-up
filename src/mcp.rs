@@ -88,6 +88,7 @@ fn call_tool(home: &Home, agent: &str, request: &Value) -> Result<Value, Value> 
 }
 
 fn check_messages(home: &Home, agent: &str) -> io::Result<String> {
+    let _turn = inbox::take_turn(home, agent)?;
     let Some(batch) = deliver::pending_batch(home, agent, Answer::Tool)? else {
         return Ok("No new messages.".to_string());
     };

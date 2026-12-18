@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -50,6 +50,12 @@ pub fn pending(home: &Home, config: &Config, own_id: &str, agent_name: &str) -> 
         }
     }
     Ok(found)
+}
+
+pub fn take_turn(home: &Home, agent: &str) -> io::Result<File> {
+    let file = OpenOptions::new().create(true).truncate(false).write(true).open(home.delivering(agent))?;
+    file.lock()?;
+    Ok(file)
 }
 
 pub fn mark_delivered(home: &Home, agent_name: &str, entries: &[Entry], method: &str) -> io::Result<()> {

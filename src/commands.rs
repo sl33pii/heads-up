@@ -12,6 +12,7 @@ use crate::inbox::{self, Pending};
 
 const IDLE_POLL: Duration = Duration::from_millis(100);
 const RETRY_AFTER: Duration = Duration::from_secs(1);
+const RETRY_AT_LEAST_EVERY: Duration = Duration::from_secs(60);
 const FINISH_POLL: Duration = Duration::from_millis(10);
 
 pub fn start(home: &Home) -> io::Result<()> {
@@ -41,6 +42,7 @@ fn watch(home: Arc<Home>) {
 fn serve(home: &Home, name: &str) {
     let id = crate::own_id(home);
     let mut changes = Changes::new(home);
+    let mut retry_in = RETRY_AFTER;
     loop {
         let Ok(config) = config::load(home) else {
             thread::sleep(RETRY_AFTER);
@@ -53,7 +55,13 @@ fn serve(home: &Home, name: &str) {
         if changes.worth_a_look() {
             for item in inbox::pending(home, &config, &id, name).unwrap_or_default() {
                 if !deliver(home, name, agent, &item) {
-                    thread::sleep(RETRY_AFTER);
+                    thread::sleep(retry_in);
+                    retry_in = (retry_in * 2).min(RETRY_AT_LEAST_EVERY);
+                    changes.look_again();
+                    break;
+                }
+                retry_in = RETRY_AFTER;
+                if changes.worth_a_look() {
                     changes.look_again();
                     break;
                 }
