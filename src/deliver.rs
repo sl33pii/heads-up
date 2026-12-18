@@ -68,6 +68,8 @@ pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
     let parent = parent_id();
     let mut changes = Changes::new(home);
     while parent_id() == parent {
+        // Claude Code starts a waiter beside the hook that marks the session busy, so look only after a pause.
+        thread::sleep(WAIT_POLL);
         if !home.busy(agent, &session).exists()
             && !woken_too_recently(home, agent)?
             && changes.worth_a_look()
@@ -81,7 +83,6 @@ pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
             // Claude Code wakes the session only when an asyncRewake hook exits with 2.
             exit(2)
         }
-        thread::sleep(WAIT_POLL);
     }
     Ok(())
 }
