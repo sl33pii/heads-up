@@ -129,7 +129,7 @@ assert f"ExecStart={HEADS_UP} run\n" in unit, unit
 assert "Environment=PATH=%h/.local/bin:" in unit, unit
 assert load(".heads-up/config.json")["name"] == "laptop"
 own_id = sp.run([HEADS_UP, "id"], env=ENV, capture_output=True, text=True, check=True).stdout.strip()
-for expected in (f"heads-up approve {own_id} laptop", "shared_topics", "--add-port=21500/udp --add-port=21501/tcp", "claude-code/install.sh"):
+for expected in (f"heads-up approve {own_id} laptop", "Share a topic this machine may publish, for example: ", "heads-up share deploy", "--add-port=21500/udp --add-port=21501/tcp", "claude-code/install.sh"):
     assert expected in out, f"missing {expected!r}:\n{out}"
 assert [c["args"] for c in calls()] == [["--user", "daemon-reload"], ["--user", "try-restart", "heads-up.service"], ["--user", "enable", "--now", "--quiet", "heads-up.service"]]
 
@@ -168,7 +168,7 @@ with open(f"{HOME}/.heads-up/approved", "w") as f:
     f.write("ee8b8806" + "0" * 56 + " server\n")
 approved = open(f"{HOME}/.heads-up/approved").read()
 out = run("scripts/install.sh")
-assert "approve" not in out and "shared_topics" not in out, out
+assert "approve" not in out and "Share a topic" not in out, out
 
 with open(f"{ROOT}/adapters/claude-code/settings.json") as f:
     template = json.load(f)["hooks"]

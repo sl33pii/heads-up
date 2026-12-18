@@ -328,7 +328,9 @@ ok(fresh, "init", "laptop")
 assert json.load(open(fresh + "/config.json"))["shared_topics"] == [], "a new machine shares nothing"
 set_agents(fresh, {"coder": {}})
 r = run(fresh, "publish", "--agent", "coder", "--topic", "deploy", "done")
-assert r.returncode == 1 and 'does not share the topic "deploy"' in r.stderr and "shared_topics" in r.stderr, r
+assert r.returncode == 1 and 'does not share the topic "deploy". Only the owner can share it, with `heads-up share deploy`.' in r.stderr, r
+r = run(fresh, "publish", "--agent", "coder", "--topic", "x;touch y", "done")
+assert r.returncode == 1 and "with `heads-up share TOPIC`" in r.stderr, "a topic that is not one plain word is not offered as a command"
 r = run(fresh, "publish", stdin=json.dumps({"stated_at": "2026-12-17T10:00:00Z", "by": "coder on laptop", "topic": "deploy", "kind": "fact", "text": "x"}))
 assert r.returncode == 1 and "does not share" in r.stderr, r
 config = json.load(open(fresh + "/config.json"))

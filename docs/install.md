@@ -22,7 +22,7 @@ Then it prints the device id and what is left for you, with the commands to run.
       Pair with the other machine. Compare device ids over a channel you trust, then approve on both sides:
         here:              heads-up approve OTHER_ID OTHER_NAME
         on the other one:  heads-up approve 3fb2b57f… laptop
-      Share a topic: in ~/.heads-up/config.json, set "shared_topics" to the topics this machine may publish, for example ["deploy"].
+      Share a topic this machine may publish, for example: heads-up share deploy
       Let the other machine reach UDP 21500 and TCP 21501 here, for example with firewalld:
         sudo firewall-cmd --permanent --add-port=21500/udp --add-port=21501/tcp
         sudo firewall-cmd --reload
@@ -79,7 +79,12 @@ On `server`:
       "agents": {}
     }
 
-`shared_topics` lists the topics this machine may publish. A new machine shares nothing: `publish` refuses every topic until you share it. A topic is one word, and `"*"` shares every topic:
+`shared_topics` lists the topics this machine may publish. A new machine shares nothing, so `publish` refuses every topic until you share it:
+
+    $ heads-up publish --agent coder --topic deploy "hello"
+    heads-up: not published: this machine does not share the topic "deploy". Only the owner can share it, with `heads-up share deploy`.
+
+A topic is one word, and `"*"` shares every topic:
 
     $ heads-up share deploy
     $ heads-up share "two words"
@@ -189,7 +194,11 @@ You do not restart the node after `approve`. The events are listed in [how it wo
 
     laptop$ heads-up share deploy
 
-The agent that receives items needs an entry in the config of its machine, and its answers go out on the same topic, so `server` shares it too. On `server`, edit `~/.heads-up/config.json`:
+The agent that receives items answers on the same topic, so `server` shares it too:
+
+    server$ heads-up share deploy
+
+The agent also needs an entry in the config of its machine. On `server`, add it to `~/.heads-up/config.json`:
 
     {"name":"server","shared_topics":["deploy"],"agents":{"coder":{"topics":["*"],"machines":["laptop"],"max_chars":4000}}}
 
