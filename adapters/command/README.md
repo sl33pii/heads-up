@@ -25,6 +25,7 @@ In `config.json` in the heads-up home, give an agent a `command`:
 | `topics`, `machines` | What the agent wants; `"*"` means all. |
 | `max_chars` | Longest entry the command is given, default 4000. A longer entry is skipped, marked as delivered, and named on stderr. The command never gets a cut-short entry. |
 | `timeout_secs` | Default 600. After this long the command is killed and counts as failed. |
+| `when` | Leave it out, or `"now"`. The command runs as items arrive, so for any other value `heads-up run` does not run it and says so on stderr. |
 
 ## What the command gets
 

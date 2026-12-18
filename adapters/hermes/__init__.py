@@ -53,13 +53,26 @@ def note_items_in_result(tool_name=None, args=None, result=None, turn_id=None, *
         turns_with_peer_items.add(turn_id)
 
 
+def items_at(moment):
+    output = subprocess.run([HEADS_UP, "hermes-hook", AGENT, moment], input="", capture_output=True, text=True, timeout=10).stdout
+    return json.loads(output or "{}").get("context")
+
+
 def append_new_items(result=None, turn_id=None, **_):
-    output = subprocess.run([HEADS_UP, "hermes-hook", AGENT], input="", capture_output=True, text=True, timeout=10).stdout
-    context = json.loads(output or "{}").get("context")
+    context = items_at("mid-turn")
     if not context:
         return None
     turns_with_peer_items.add(turn_id)
     return f"{result}\n\n{context}"
+
+
+def add_items_at_turn_start(turn_id=None, is_first_turn=False, **_):
+    moments = ["session-start", "turn-start"] if is_first_turn else ["turn-start"]
+    context = next(filter(None, map(items_at, moments)), None)
+    if not context:
+        return None
+    turns_with_peer_items.add(turn_id)
+    return {"context": context}
 
 
 def inject_new_items():
@@ -88,6 +101,7 @@ def register(ctx):
         ctx.register_hook("pre_llm_call", note_who_started)
         ctx.register_hook("pre_tool_call", guard_peer_turn)
         ctx.register_hook("transform_tool_result", note_items_in_result)
+    ctx.register_hook("pre_llm_call", add_items_at_turn_start)
     if os.environ.get("HEADS_UP_WAKE") != "inject":
         ctx.register_hook("transform_tool_result", append_new_items)
     # Hermes loads plugins in several processes and registers them more than once; only the gateway can inject.

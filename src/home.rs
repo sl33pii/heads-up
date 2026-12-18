@@ -73,6 +73,10 @@ impl Home {
         self.session_mark(agent, session, "peer-turn")
     }
 
+    pub fn given_at_start(&self, agent: &str, session: &str) -> PathBuf {
+        self.session_mark(agent, session, "given-at-start")
+    }
+
     pub fn woken(&self, agent: &str) -> PathBuf {
         self.root.join("sessions").join(format!("{agent}.woken"))
     }

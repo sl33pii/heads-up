@@ -56,7 +56,9 @@ Deliver to an agent:
   show DEVICE:SEQ           print one item whole
   wait AGENT                wait for items, print them to stderr and exit 2 (Claude Code asyncRewake)
   hook AGENT EVENT          print items as a Claude Code hook's output
-  hermes-hook AGENT         print items as a Hermes Agent shell hook's output
+  hermes-hook AGENT [MOMENT]
+                            print items as a Hermes Agent hook's output; MOMENT is
+                            mid-turn (the default), turn-start or session-start
   mcp AGENT                 serve an MCP server with check_messages and publish tools
   allowed AGENT             exit 0 if the command on stdin may run in a turn that items started
   readable AGENT            exit 0 if the path on stdin may be read in a turn that items started
@@ -117,7 +119,8 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["show", reference] => deliver::show(&home, reference)?,
         ["wait", agent] => deliver::wait(&home, agent)?,
         ["hook", agent, event] => deliver::hook(&home, agent, event)?,
-        ["hermes-hook", agent] => deliver::hermes_hook(&home, agent)?,
+        ["hermes-hook", agent] => deliver::hermes_hook(&home, agent, deliver::Moment::MidTurn)?,
+        ["hermes-hook", agent, moment] => deliver::hermes_hook(&home, agent, deliver::moment_named(moment)?)?,
         ["mcp", agent] => mcp::serve(&home, agent)?,
         ["status"] => report::print_status(&home)?,
         ["tui"] => tui::run(&home)?,

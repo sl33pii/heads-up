@@ -167,6 +167,20 @@ write_config(node.home, {"edit": agent([recorder(late)]), "extra": agent([record
 until(lambda: lines(late) == [sha(first)] and lines(added) == [sha(first)], "the edited config")
 node.stop()
 
+held, control = f"{WORK}/held.sha", f"{WORK}/control.sha"
+told = lambda when: f'heads-up: later: "when" is "{when}", but the command method hands items over only as they arrive, so its command does not run'
+node = Node("when", {"later": agent([recorder(held)]) | {"when": "next-turn"}, "control": agent([recorder(control)])})
+append(node.home, LAPTOP, first)
+until(lambda: lines(control) == [sha(first)], "the control agent's delivery")
+settle()
+assert lines(held) == [] and node.bookmark("later", LAPTOP) == 0, "a command must not deliver at any other moment"
+write_config(node.home, {"later": agent([recorder(held)]) | {"when": "on-request"}})
+settle()
+write_config(node.home, {"later": agent([recorder(held)])})
+until(lambda: lines(held) == [sha(first)], "delivery once the command may run")
+stderr = node.stop()
+assert [line for line in stderr.splitlines() if "does not run" in line] == [told("next-turn"), told("on-request")], stderr
+
 asked = []
 
 

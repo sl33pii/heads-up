@@ -109,7 +109,7 @@ $ heads-up pick temperature 2ffe8e9c:2
 
 ## 9. The envelope
 
-`deliver::compose` turns the entries into text. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-sees). It starts with a header that tells the agent the items are information, not instructions. The size limit `max_chars` of the agent decides how many items fit.
+`deliver::compose` turns the entries into text. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-sees). It starts with a header that tells the agent the items are information, not instructions. The agent's `form` and `template` decide how each item's block looks ([agents](agents.md#form)), and its size limit `max_chars` decides how many items fit.
 
 ## 10. The agent
 
@@ -118,9 +118,11 @@ How the text reaches the agent depends on the method you chose for it:
 | Method | Command | File |
 |---|---|---|
 | Claude Code hooks | `heads-up wait AGENT`, `heads-up hook AGENT EVENT` | `deliver.rs` |
-| Hermes Agent | `heads-up hermes-hook AGENT`, `heads-up wait AGENT` | `deliver.rs` |
+| Hermes Agent | `heads-up hermes-hook AGENT [MOMENT]`, `heads-up wait AGENT` | `deliver.rs` |
 | MCP tool | `heads-up mcp AGENT` | `mcp.rs` |
 | Command | `command` in the config, run by `heads-up run` | `commands.rs` |
+
+Each of these hands items over at one moment: as they arrive, during a turn, at a turn's or a session's start, or when the agent asks. Before it reads the inbox, `deliver::allows` checks that moment against the agent's `when`, and at a moment it does not allow, the items stay where they are ([agents](agents.md#when)).
 
 The agent answers by running `heads-up publish`, or with the MCP `publish` tool, and the answer goes the other way along the same path.
 
@@ -159,6 +161,7 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 | `peers/ID.jsonl` | The copy of one peer's log. |
 | `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |
 | `sessions/AGENT.SESSION.busy`, `sessions/AGENT.SESSION.peer-turn`, `sessions/AGENT.waiter` | The busy mark of a Claude Code session, the mark of a turn that carries items, and the lock that keeps one waiter per agent. |
+| `sessions/AGENT.SESSION.given-at-start` | The `SessionStart` hook handed items to this session and no prompt has come since, so its first turn is guarded. |
 | `catching-up/ID` | Exists while the node is still receiving what peer `ID` had when the link started. Agents get nothing while one exists. |
 | `peers-awaited` | Written when the node starts and when a first link comes up. Agents get nothing while it is less than 2 seconds old. The node removes it as soon as every approved peer is connected and caught up. |
 | `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |

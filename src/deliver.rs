@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::changes::Changes;
 use crate::clock;
-use crate::config::{self, Config};
+use crate::config::{self, Config, Form, When};
 use crate::facts::Facts;
 use crate::guard;
 use crate::home::Home;
@@ -37,16 +37,41 @@ pub struct Batch {
     pub entries: Vec<Entry>,
 }
 
-pub fn next_batch(home: &Home, agent: &str, answer: Answer, found: Vec<Pending>) -> io::Result<Option<Batch>> {
-    let config = config::load(home)?;
-    let limit = config::agent(&config, agent)?.max_chars;
-    Ok(compose(home, &config, agent, answer, found, limit))
+#[derive(Clone, Copy)]
+pub enum Moment {
+    Arrival,
+    MidTurn,
+    TurnStart,
+    SessionStart,
+    Asked,
 }
 
-pub fn pending_batch(home: &Home, agent: &str, answer: Answer) -> io::Result<Option<Batch>> {
+pub fn allows(when: When, moment: Moment) -> bool {
+    match when {
+        When::Now => matches!(moment, Moment::Arrival | Moment::MidTurn | Moment::TurnStart | Moment::Asked),
+        When::NextTurn => matches!(moment, Moment::TurnStart | Moment::SessionStart | Moment::Asked),
+        When::SessionStart => matches!(moment, Moment::SessionStart | Moment::Asked),
+        When::OnRequest => matches!(moment, Moment::Asked),
+    }
+}
+
+pub fn moment_named(word: &str) -> io::Result<Moment> {
+    match word {
+        "mid-turn" => Ok(Moment::MidTurn),
+        "turn-start" => Ok(Moment::TurnStart),
+        "session-start" => Ok(Moment::SessionStart),
+        _ => Err(io::Error::other(format!("unknown moment {word:?}: it is mid-turn, turn-start or session-start"))),
+    }
+}
+
+pub fn pending_batch(home: &Home, agent: &str, answer: Answer, moment: Moment) -> io::Result<Option<Batch>> {
     let config = config::load(home)?;
+    let settings = config::agent(&config, agent)?;
+    if !allows(settings.when, moment) {
+        return Ok(None);
+    }
     let found = inbox::pending(home, &config, &own_id(home), agent)?;
-    next_batch(home, agent, answer, found)
+    Ok(compose(home, &config, agent, settings, answer, found))
 }
 
 pub fn print_pending(home: &Home, agent: &str) -> io::Result<()> {
@@ -74,7 +99,7 @@ pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
             && !woken_too_recently(home, agent)?
             && changes.worth_a_look()
             && let _turn = inbox::take_turn(home, agent)?
-            && let Some(batch) = pending_batch(home, agent, Answer::Command)?
+            && let Some(batch) = pending_batch(home, agent, Answer::Command, Moment::Arrival)?
         {
             fs::write(home.woken(agent), clock::now_utc())?;
             set_mark(&home.peer_turn(agent, &session), true)?;
@@ -92,16 +117,24 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
     io::stdin().read_to_string(&mut input)?;
     let fields: Value = serde_json::from_str(&input).unwrap_or_default();
     let session = session_of(&fields);
-    let (busy, peer_turn) = (home.busy(agent, &session), home.peer_turn(agent, &session));
+    let (busy, peer_turn, given_at_start) = (home.busy(agent, &session), home.peer_turn(agent, &session), home.given_at_start(agent, &session));
+    let moment = match event {
+        "SessionStart" => Moment::SessionStart,
+        "UserPromptSubmit" => Moment::TurnStart,
+        _ => Moment::MidTurn,
+    };
     match event {
         "SessionStart" if fields["source"] == "compact" => return Ok(()),
         "SessionStart" => {
             set_mark(&peer_turn, false)?;
-            return set_mark(&busy, false);
+            set_mark(&given_at_start, false)?;
+            set_mark(&busy, false)?;
         }
         "UserPromptSubmit" => {
             let carries_items = fields["prompt"].as_str().is_some_and(|text| text.contains(HEADER));
-            set_mark(&peer_turn, carries_items || marked_within(&peer_turn, WAKE_TO_PROMPT))?;
+            let first_turn_with_items = given_at_start.exists();
+            set_mark(&given_at_start, false)?;
+            set_mark(&peer_turn, carries_items || first_turn_with_items || marked_within(&peer_turn, WAKE_TO_PROMPT))?;
             set_mark(&busy, true)?;
         }
         "PreToolUse" => return guard_tool(home, agent, &peer_turn, &fields),
@@ -113,10 +146,13 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
         _ => {}
     }
     let _turn = inbox::take_turn(home, agent)?;
-    let Some(batch) = pending_batch(home, agent, Answer::Command)? else {
+    let Some(batch) = pending_batch(home, agent, Answer::Command, moment)? else {
         return if event == "Stop" { set_mark(&busy, false) } else { Ok(()) };
     };
     set_mark(&peer_turn, true)?;
+    if event == "SessionStart" {
+        set_mark(&given_at_start, true)?;
+    }
     let output = if event == "Stop" {
         json!({ "decision": "block", "reason": batch.text })
     } else {
@@ -141,10 +177,10 @@ fn session_of(hook_input: &Value) -> String {
     id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(64).collect()
 }
 
-pub fn hermes_hook(home: &Home, agent: &str) -> io::Result<()> {
+pub fn hermes_hook(home: &Home, agent: &str, moment: Moment) -> io::Result<()> {
     io::stdin().read_to_end(&mut Vec::new())?;
     let _turn = inbox::take_turn(home, agent)?;
-    let Some(batch) = pending_batch(home, agent, Answer::Command)? else {
+    let Some(batch) = pending_batch(home, agent, Answer::Command, moment)? else {
         println!("{}", json!({}));
         return Ok(());
     };
@@ -153,8 +189,16 @@ pub fn hermes_hook(home: &Home, agent: &str) -> io::Result<()> {
 }
 
 const MIN_TEXT_KEPT: usize = 200;
+const SHORT_TEXT: usize = 200;
 
-fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec<Pending>, limit: usize) -> Option<Batch> {
+struct Block<'a> {
+    entry: &'a Entry,
+    source: String,
+    body: String,
+    left_out: bool,
+}
+
+fn compose(home: &Home, config: &Config, agent: &str, settings: &config::Agent, answer: Answer, found: Vec<Pending>) -> Option<Batch> {
     let own = own_id(home);
     let how_to_answer = match answer {
         Answer::Command => format!(
@@ -165,40 +209,42 @@ fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec
     };
     let facts = Facts::load(home, &own);
     let mut noticed = Vec::new();
-    let blocks: Vec<(String, String, String)> = found
+    let blocks: Vec<Block> = found
         .iter()
         .map(|item| {
             let source = inbox::name_of_source(home, config, &own, &item.entry.from);
             let key = item.entry.item.key.as_deref().unwrap_or_default();
-            let body = match facts.conflict_sides(&item.entry) {
-                Some(_) if noticed.contains(&key) => format!("CONFLICT: {key}, as above."),
+            let (body, left_out) = match facts.conflict_sides(&item.entry) {
+                Some(_) if noticed.contains(&key) => (format!("CONFLICT: {key}, as above."), false),
                 Some(sides) => {
                     noticed.push(key);
-                    one_line(&conflict_notice(home, config, &own, key, &sides))
+                    (one_line(&conflict_notice(home, config, &own, key, &sides)), false)
                 }
-                None => item.entry.item.text.clone().unwrap_or_else(|| "(retracted)".to_string()),
+                None => item_text(item.entry.item.text.as_deref(), settings.form),
             };
-            (one_line(&item_heading(&item.entry, &source)), indented(&body), item.entry.reference().to_string())
+            Block { entry: &item.entry, source, body, left_out }
         })
         .collect();
 
     let mut text = HEADER.to_string();
     let mut fitting = 0;
-    for (heading, body, _) in &blocks {
-        let block = format!("\n{heading}\n{body}");
-        if length(&text) + length(&block) + length(&how_to_answer) > limit {
+    for block in &blocks {
+        let shown = format!("\n{}", render(settings, block, &block.body));
+        if length(&text) + length(&shown) + length(&how_to_answer) > settings.max_chars {
             break;
         }
-        text.push_str(&block);
+        text.push_str(&shown);
         fitting += 1;
     }
     if fitting == 0 {
-        let (heading, body, reference) = blocks.first()?;
+        let block = blocks.first()?;
+        let reference = block.entry.reference();
         let note = |cut: usize| format!("\n[{cut} characters cut; run `heads-up show {reference}` to see the item whole]");
-        let overhead = length(HEADER) + length(heading) + 2 + length(&note(length(body))) + length(&how_to_answer);
-        let room = limit.saturating_sub(overhead).max(MIN_TEXT_KEPT + INDENT.len()).min(length(body));
-        let kept: String = body.chars().take(room).collect();
-        text = format!("{HEADER}\n{heading}\n{kept}{}", note(length(body) - room));
+        let whole = length(&block.body);
+        let overhead = length(HEADER) + 1 + length(&render(settings, block, "")) + length(&note(whole)) + length(&how_to_answer);
+        let kept = cut_to(&block.body, settings.max_chars.saturating_sub(overhead).max(MIN_TEXT_KEPT));
+        let cut = whole - length(&kept);
+        text = format!("{HEADER}\n{}{}", render(settings, block, &kept), if cut > 0 { note(cut) } else { String::new() });
         fitting = 1;
     }
     text.push_str(&how_to_answer);
@@ -206,10 +252,92 @@ fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec
     Some(Batch { text, entries })
 }
 
+fn item_text(text: Option<&str>, form: Form) -> (String, bool) {
+    let Some(text) = text else { return ("(retracted)".to_string(), false) };
+    match form {
+        Form::Full => (text.to_string(), false),
+        Form::Short => {
+            let first: String = text.split(LINE_BREAKS).next().unwrap_or_default().chars().take(SHORT_TEXT).collect();
+            let left_out = length(&first) < length(text.trim_end());
+            (first, left_out)
+        }
+    }
+}
+
+fn render(settings: &config::Agent, block: &Block, text: &str) -> String {
+    let mut shown = match &settings.template {
+        Some(template) => fill(template, block, text),
+        None => {
+            let mut shown = one_line(&item_heading(block.entry, &block.source)) + "\n";
+            place_text(&mut shown, text);
+            shown
+        }
+    };
+    if block.left_out {
+        shown.push_str(&format!("\n[heads-up show {} for the rest]", block.entry.reference()));
+    }
+    shown
+}
+
+fn fill(template: &str, block: &Block, text: &str) -> String {
+    let mut shown = String::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        shown.push_str(&rest[..open]);
+        rest = &rest[open..];
+        let name = rest[1..].split_once('}').map_or("", |(name, _)| name);
+        if name == "text" {
+            place_text(&mut shown, text);
+        } else if let Some(value) = field(block, name) {
+            shown.push_str(&one_line(&value));
+        } else {
+            shown.push('{');
+            rest = &rest[1..];
+            continue;
+        }
+        rest = &rest[name.len() + 2..];
+    }
+    shown.push_str(rest);
+    shown
+}
+
+fn field(block: &Block, name: &str) -> Option<String> {
+    let item = &block.entry.item;
+    Some(match name {
+        "ref" => block.entry.reference().to_string(),
+        "machine" => block.source.clone(),
+        "by" => item.by.clone(),
+        "stated_at" => item.stated_at.clone(),
+        "topic" => item.topic.clone(),
+        "kind" => kind_name(item.kind).to_string(),
+        "key" => item.key.clone().unwrap_or_default(),
+        _ => return None,
+    })
+}
+
+fn place_text(shown: &mut String, text: &str) {
+    if shown.is_empty() || shown.ends_with('\n') {
+        shown.push_str(INDENT);
+    }
+    let text = text.replace("\r\n", "\n");
+    let lines: Vec<&str> = text.split(LINE_BREAKS).collect();
+    shown.push_str(&lines.join(&format!("\n{INDENT}")));
+}
+
+fn cut_to(text: &str, room: usize) -> String {
+    let mut used = 0;
+    text.chars()
+        .take_while(|c| {
+            used += if LINE_BREAKS.contains(c) { 1 + INDENT.len() } else { 1 };
+            used <= room
+        })
+        .collect()
+}
+
 fn guard_tool(home: &Home, agent: &str, peer_turn: &Path, call: &Value) -> io::Result<()> {
     let tool = call["tool_name"].as_str().unwrap_or_default();
     let guarded = peer_turn.exists();
-    if tool == ASKS_FOR_ITEMS && pending_batch(home, agent, Answer::Tool)?.is_some() {
+    if tool == ASKS_FOR_ITEMS && pending_batch(home, agent, Answer::Tool, Moment::Asked)?.is_some() {
         set_mark(peer_turn, true)?;
     }
     if !guarded {
@@ -295,13 +423,17 @@ fn conflict_notice(home: &Home, config: &Config, own: &str, key: &str, sides: &[
     )
 }
 
-fn item_heading(entry: &Entry, source: &str) -> String {
-    let item = &entry.item;
-    let kind = match item.kind {
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
         Kind::Fact => "fact",
         Kind::Request => "request",
         Kind::Reply => "reply",
-    };
+    }
+}
+
+fn item_heading(entry: &Entry, source: &str) -> String {
+    let item = &entry.item;
+    let kind = kind_name(item.kind);
     let mut heading = format!("--- item {} from {source} ({}), stated {}, topic {}, {kind}", entry.reference(), item.by, item.stated_at, item.topic);
     if let Some(key) = &item.key {
         heading.push_str(&format!(", key {key}"));
@@ -324,11 +456,6 @@ const LINE_BREAKS: [char; 7] = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028
 
 fn one_line(text: &str) -> String {
     text.chars().map(|c| if c.is_control() || LINE_BREAKS.contains(&c) { ' ' } else { c }).collect()
-}
-
-fn indented(text: &str) -> String {
-    let lines: Vec<String> = text.replace("\r\n", "\n").split(LINE_BREAKS).map(|line| format!("{INDENT}{line}")).collect();
-    lines.join("\n")
 }
 
 pub fn show(home: &Home, reference: &str) -> io::Result<()> {

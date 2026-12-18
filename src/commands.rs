@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Write};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -6,7 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::changes::Changes;
-use crate::config::{self, Agent};
+use crate::config::{self, Agent, When};
+use crate::deliver::{self, Moment};
 use crate::home::Home;
 use crate::inbox::{self, Pending};
 
@@ -26,8 +27,22 @@ pub fn start(home: &Home) -> io::Result<()> {
 
 fn watch(home: Arc<Home>) {
     let mut running = HashSet::new();
+    let mut told = BTreeMap::new();
     loop {
         if let Ok(config) = config::load(&home) {
+            let held_back: BTreeMap<String, When> = config
+                .agents
+                .iter()
+                .filter(|(_, agent)| agent.command.is_some() && !may_run(agent))
+                .map(|(name, agent)| (name.clone(), agent.when))
+                .collect();
+            for (name, when) in &held_back {
+                if told.get(name) != Some(when) {
+                    let when = serde_json::to_string(when).unwrap_or_default();
+                    eprintln!("heads-up: {name}: \"when\" is {when}, but the command method hands items over only as they arrive, so its command does not run");
+                }
+            }
+            told = held_back;
             for (name, agent) in &config.agents {
                 if agent.command.is_some() && running.insert(name.clone()) {
                     let (home, name) = (home.clone(), name.clone());
@@ -48,7 +63,7 @@ fn serve(home: &Home, name: &str) {
             thread::sleep(RETRY_AFTER);
             continue;
         };
-        let Some(agent) = config.agents.get(name).filter(|agent| agent.command.is_some()) else {
+        let Some(agent) = config.agents.get(name).filter(|agent| agent.command.is_some() && may_run(agent)) else {
             thread::sleep(IDLE_POLL);
             continue;
         };
@@ -69,6 +84,10 @@ fn serve(home: &Home, name: &str) {
         }
         thread::sleep(IDLE_POLL);
     }
+}
+
+fn may_run(agent: &Agent) -> bool {
+    deliver::allows(agent.when, Moment::Arrival)
 }
 
 fn deliver(home: &Home, name: &str, agent: &Agent, item: &Pending) -> bool {
