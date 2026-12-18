@@ -57,6 +57,8 @@ pub struct Agent {
     pub min_wake_gap_secs: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_commands: Vec<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_paths: Vec<String>,
 }
 
 fn everything() -> Vec<String> {

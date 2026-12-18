@@ -8,7 +8,7 @@ import time
 HEADS_UP = os.environ.get("HEADS_UP_BIN", "heads-up")
 AGENT = os.environ.get("HEADS_UP_AGENT", "hermes")
 HEADER = "heads-up: new items from paired machines."
-FREE_TOOLS = set(os.environ.get("HEADS_UP_FREE_TOOLS", "read_file,search_files,mcp__heads_up__publish").split(","))
+FREE_TOOLS = set(os.environ.get("HEADS_UP_FREE_TOOLS", "mcp__heads_up__publish").split(","))
 started_by_a_peer = set()
 
 
@@ -17,12 +17,12 @@ def note_who_started(turn_id=None, user_message=None, **_):
         started_by_a_peer.add(turn_id)
 
 
-def only_read_and_reply(tool_name=None, args=None, turn_id=None, **_):
-    if turn_id not in started_by_a_peer or tool_name in FREE_TOOLS or is_allowed_command(tool_name, args):
+def guard_peer_turn(tool_name=None, args=None, turn_id=None, **_):
+    if turn_id not in started_by_a_peer or tool_name in FREE_TOOLS or is_allowed_command(tool_name, args) or is_readable(tool_name, args):
         return None
     if os.environ.get("HEADS_UP_GUARD") == "ask":
         return {"action": "approve", "message": "A paired machine's message started this turn, so every action in it needs the owner's approval."}
-    return {"action": "block", "message": "Not run: a paired machine's message started this turn, so it can only read and reply. Propose the action in your answer instead; the owner decides."}
+    return {"action": "block", "message": "Not run: a paired machine's message started this turn, so it can only reply, read the files and run the commands the owner allowed. Propose the action in your answer instead; the owner decides."}
 
 
 def is_allowed_command(tool_name, args):
@@ -30,6 +30,13 @@ def is_allowed_command(tool_name, args):
     if tool_name != "terminal" or not isinstance(command, str) or (args or {}).get("background"):
         return False
     return subprocess.run([HEADS_UP, "allowed", AGENT], input=command, capture_output=True, text=True, timeout=10).returncode == 0
+
+
+def is_readable(tool_name, args):
+    if tool_name not in ("read_file", "search_files"):
+        return False
+    path = os.path.abspath((args or {}).get("path") or ".")
+    return subprocess.run([HEADS_UP, "readable", AGENT], input=path, capture_output=True, text=True, timeout=10).returncode == 0
 
 
 def append_new_items(result=None, **_):
@@ -64,7 +71,7 @@ def start_injecting(ctx):
 def register(ctx):
     if os.environ.get("HEADS_UP_GUARD") != "off":
         ctx.register_hook("pre_llm_call", note_who_started)
-        ctx.register_hook("pre_tool_call", only_read_and_reply)
+        ctx.register_hook("pre_tool_call", guard_peer_turn)
     if os.environ.get("HEADS_UP_WAKE") != "inject":
         ctx.register_hook("transform_tool_result", append_new_items)
     # Hermes loads plugins in several processes and registers them more than once; only the gateway can inject.

@@ -1,12 +1,28 @@
+use std::path::Path;
+
 use serde_json::Value;
 
-const READING_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
+pub struct Allowed {
+    pub commands: Vec<Vec<String>>,
+    pub paths: Vec<String>,
+}
 
-pub fn is_free(tool: &str, input: &Value, also_free: &[String], allowed_commands: &[Vec<String>]) -> bool {
-    if READING_TOOLS.contains(&tool) || also_free.iter().any(|free| free == tool) {
+pub fn is_free(tool: &str, input: &Value, cwd: &Path, also_free: &[String], allowed: &Allowed) -> bool {
+    if also_free.iter().any(|free| free == tool) {
         return true;
     }
-    tool == "Bash" && input["command"].as_str().is_some_and(|command| is_allowed_command(command, allowed_commands))
+    let searched = || input["path"].as_str().map_or(cwd.to_path_buf(), |path| cwd.join(path));
+    match tool {
+        "Bash" => input["command"].as_str().is_some_and(|command| is_allowed_command(command, &allowed.commands)),
+        "Read" => input["file_path"].as_str().is_some_and(|path| is_readable(&cwd.join(path), &allowed.paths)),
+        "Grep" | "Glob" => is_readable(&searched(), &allowed.paths),
+        _ => false,
+    }
+}
+
+pub fn is_readable(path: &Path, allowed_paths: &[String]) -> bool {
+    let Ok(path) = path.canonicalize() else { return false };
+    allowed_paths.iter().filter_map(|allowed| Path::new(allowed).canonicalize().ok()).any(|allowed| path.starts_with(allowed))
 }
 
 pub fn is_allowed_command(command: &str, allowed_commands: &[Vec<String>]) -> bool {

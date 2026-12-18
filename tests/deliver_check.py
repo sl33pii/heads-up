@@ -374,8 +374,8 @@ assert len(text) <= 700 and "xxx" in text and "yyy" not in text and text.endswit
 assert bookmark(home, "coder") == "1"
 m.close()
 
-def guard(home, tool, **tool_input):
-    out = ok(home, "hook", "coder", "PreToolUse", stdin=json.dumps({"tool_name": tool, "tool_input": tool_input})).stdout
+def guard(home, tool, cwd="/", **tool_input):
+    out = ok(home, "hook", "coder", "PreToolUse", stdin=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": cwd})).stdout
     if not out:
         return "free"
     decision = json.loads(out)["hookSpecificOutput"]
@@ -439,15 +439,50 @@ sys.path.insert(0, f"{ROOT}/adapters")
 os.environ.update({"HEADS_UP_BIN": B, "HEADS_UP_HOME": home, "HEADS_UP_AGENT": "coder"})
 import hermes as plugin
 plugin.started_by_a_peer.add("t1")
-assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "cat /etc/os-release"}, turn_id="t1") is None
-assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "cat /etc/os-release", "background": True}, turn_id="t1")["action"] == "block"
-assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "touch /tmp/x"}, turn_id="t1")["action"] == "block"
-assert plugin.only_read_and_reply(tool_name="write_file", args={"command": "cat /etc/os-release"}, turn_id="t1")["action"] == "block"
-assert plugin.only_read_and_reply(tool_name="terminal", args={"command": "touch /tmp/x"}, turn_id="t2") is None
+assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "cat /etc/os-release"}, turn_id="t1") is None
+assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "cat /etc/os-release", "background": True}, turn_id="t1")["action"] == "block"
+assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "touch /tmp/x"}, turn_id="t1")["action"] == "block"
+assert plugin.guard_peer_turn(tool_name="write_file", args={"command": "cat /etc/os-release"}, turn_id="t1")["action"] == "block"
+assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "touch /tmp/x"}, turn_id="t2") is None
 del os.environ["HEADS_UP_HOME"], os.environ["HEADS_UP_AGENT"]
 set_agents(home, {"coder": {}})
-for tool in ["Read", "Grep", "Glob"]:
-    assert guard(home, tool, file_path="/etc/hosts") == "free"
+assert guard(home, "Read", file_path="/etc/hosts") == "ask", "reading needs the owner unless the path is listed"
+assert guard(home, "Grep", pattern="x", path="/etc") == "ask"
+assert guard(home, "Glob", pattern="*") == "ask"
+
+tree = tempfile.mkdtemp()
+os.makedirs(f"{tree}/notes/deep")
+os.makedirs(f"{tree}/private")
+os.makedirs(f"{tree}/notes-old")
+open(f"{tree}/notes-old/x", "w").write("older")
+open(f"{tree}/notes/deep/a.txt", "w").write("ok")
+open(f"{tree}/private/key.txt", "w").write("not for peers")
+os.symlink(f"{tree}/private/key.txt", f"{tree}/notes/link")
+set_agents(home, {"coder": {"allowed_paths": [f"{tree}/notes"]}})
+assert guard(home, "Read", file_path=f"{tree}/notes/deep/a.txt") == "free"
+assert guard(home, "Read", file_path="deep/a.txt", cwd=f"{tree}/notes") == "free"
+assert guard(home, "Grep", pattern="x", path=f"{tree}/notes") == "free"
+assert guard(home, "Grep", pattern="x", cwd=f"{tree}/notes/deep") == "free"
+assert guard(home, "Glob", pattern="*", cwd=f"{tree}/notes") == "free"
+for asked in [dict(file_path=f"{tree}/private/key.txt"), dict(file_path=f"{tree}/notes/link"), dict(file_path=f"{tree}/notes/../private/key.txt"),
+              dict(file_path=f"{tree}/notes-old/x"), dict(file_path=f"{tree}/notes/missing.txt")]:
+    assert guard(home, "Read", **asked) == "ask", asked
+assert guard(home, "Grep", pattern="x", cwd=tree) == "ask", "searching the folder above the allowed one"
+assert guard(home, "Glob", pattern="*", path=f"{tree}/private") == "ask"
+assert run(home, "readable", "coder", stdin=f"{tree}/notes/deep/a.txt").returncode == 0
+assert run(home, "readable", "coder", stdin=f"{tree}/notes/link").returncode == 1
+assert run(home, "readable", "nobody", stdin=f"{tree}/notes/deep/a.txt").returncode == 1
+os.environ.update({"HEADS_UP_HOME": home, "HEADS_UP_AGENT": "coder"})
+assert plugin.guard_peer_turn(tool_name="read_file", args={"path": f"{tree}/notes/deep/a.txt"}, turn_id="t1") is None
+assert plugin.guard_peer_turn(tool_name="search_files", args={"pattern": "x", "path": f"{tree}/notes"}, turn_id="t1") is None
+assert plugin.guard_peer_turn(tool_name="read_file", args={"path": f"{tree}/private/key.txt"}, turn_id="t1")["action"] == "block"
+assert plugin.guard_peer_turn(tool_name="search_files", args={"pattern": "x"}, turn_id="t1")["action"] == "block"
+del os.environ["HEADS_UP_HOME"], os.environ["HEADS_UP_AGENT"]
+listed = make_home({"coder": {"allowed_paths": ["/srv/notes"]}})
+receive(listed, entry(1, "what is in the notes?"))
+text = json.loads(ok(listed, "hermes-hook", "coder").stdout)["context"]
+assert text.endswith(ANSWER + "\nIn a turn these items start, you can read files only under: /srv/notes."), text
+set_agents(home, {"coder": {}})
 for tool in ["Write", "Edit", "WebFetch", "mcp__other__run"]:
     assert guard(home, tool) == "ask", tool
 os.environ["HEADS_UP_FREE_TOOLS"] = "mcp__heads-up__publish"

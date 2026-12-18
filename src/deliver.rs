@@ -1,7 +1,7 @@
 use std::fs::{self, OpenOptions, TryLockError};
 use std::io::{self, Read};
 use std::os::unix::process::parent_id;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::exit;
 use std::thread;
 use std::time::Duration;
@@ -124,7 +124,7 @@ fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec
     let how_to_answer = match answer {
         Answer::Command => format!(
             "\nTo answer an item, run: heads-up publish --agent {agent} --topic <topic> --reply-to <ref> \"<answer>\", where <ref> is the ref after \"item\", not the one after \"replies to\"{}",
-            commands_note(config, agent)
+            allowed_note(config, agent)
         ),
         Answer::Tool => "\nTo answer an item, use the publish tool with the item's topic and, as reply_to, the ref after \"item\", not the one after \"replies to\".".to_string(),
     };
@@ -178,7 +178,8 @@ fn guard_tool(home: &Home, agent: &str, input: &str) -> io::Result<()> {
     let call: Value = serde_json::from_str(input).unwrap_or_default();
     let tool = call["tool_name"].as_str().unwrap_or_default();
     let also_free: Vec<String> = std::env::var("HEADS_UP_FREE_TOOLS").unwrap_or_default().split(',').map(str::to_string).collect();
-    if guard::is_free(tool, &call["tool_input"], &also_free, &allowed_commands(home, agent)) {
+    let cwd = call["cwd"].as_str().map_or_else(|| std::env::current_dir().unwrap_or_default(), PathBuf::from);
+    if guard::is_free(tool, &call["tool_input"], &cwd, &also_free, &allowed(home, agent)) {
         return Ok(());
     }
     let output = json!({ "hookSpecificOutput": {
@@ -190,26 +191,40 @@ fn guard_tool(home: &Home, agent: &str, input: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub fn allowed(home: &Home, agent: &str) -> io::Result<()> {
+pub fn may_run(home: &Home, agent: &str) -> io::Result<()> {
     let mut command = String::new();
     io::stdin().read_to_string(&mut command)?;
-    exit(if guard::is_allowed_command(command.trim_end_matches('\n'), &allowed_commands(home, agent)) { 0 } else { 1 })
+    exit(if guard::is_allowed_command(command.trim_end_matches('\n'), &allowed(home, agent).commands) { 0 } else { 1 })
 }
 
-fn commands_note(config: &Config, agent: &str) -> String {
-    let allowed = config.agents.get(agent).map(|agent| agent.allowed_commands.as_slice()).unwrap_or_default();
-    if allowed.is_empty() {
-        return String::new();
+pub fn may_read(home: &Home, agent: &str) -> io::Result<()> {
+    let mut path = String::new();
+    io::stdin().read_to_string(&mut path)?;
+    exit(if guard::is_readable(Path::new(path.trim_end_matches('\n')), &allowed(home, agent).paths) { 0 } else { 1 })
+}
+
+fn allowed_note(config: &Config, agent: &str) -> String {
+    let Some(agent) = config.agents.get(agent) else { return String::new() };
+    let mut note = String::new();
+    if !agent.allowed_paths.is_empty() {
+        note += &format!("\nIn a turn these items start, you can read files only under: {}.", agent.allowed_paths.join(", "));
     }
-    let listed: Vec<String> = allowed.iter().map(|words| format!("`{}`", words.join(" "))).collect();
-    format!(
-        "\nIn a turn these items start, other actions need the owner. You can run these commands, each by itself and with exactly these words (a word ending in * can end any way): {}",
-        listed.join(", ")
-    )
+    if !agent.allowed_commands.is_empty() {
+        let listed: Vec<String> = agent.allowed_commands.iter().map(|words| format!("`{}`", words.join(" "))).collect();
+        note += &format!(
+            "\nIn a turn these items start, other actions need the owner. You can run these commands, each by itself and with exactly these words (a word ending in * can end any way): {}",
+            listed.join(", ")
+        );
+    }
+    note
 }
 
-fn allowed_commands(home: &Home, agent: &str) -> Vec<Vec<String>> {
-    config::load(home).ok().and_then(|config| config.agents.get(agent).map(|agent| agent.allowed_commands.clone())).unwrap_or_default()
+fn allowed(home: &Home, agent: &str) -> guard::Allowed {
+    let agent = config::load(home).ok().and_then(|config| config.agents.get(agent).cloned());
+    guard::Allowed {
+        commands: agent.as_ref().map(|agent| agent.allowed_commands.clone()).unwrap_or_default(),
+        paths: agent.map(|agent| agent.allowed_paths).unwrap_or_default(),
+    }
 }
 
 fn woken_too_recently(home: &Home, agent: &str) -> io::Result<bool> {

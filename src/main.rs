@@ -49,7 +49,8 @@ Deliver to an agent:
   hook AGENT EVENT          print items as a Claude Code hook's output
   hermes-hook AGENT         print items as a Hermes Agent shell hook's output
   mcp AGENT                 serve an MCP server with check_messages and publish tools
-  allowed AGENT             exit 0 if the command on stdin may run in a turn that items started";
+  allowed AGENT             exit 0 if the command on stdin may run in a turn that items started
+  readable AGENT            exit 0 if the path on stdin may be read in a turn that items started";
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -90,7 +91,8 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["pick", key, "--text", text] => println!("{}", decide::pick(&home, &own_id(&home), key, decide::Choice::Text(text.to_string()))?),
         ["pick", key, "--retract"] => println!("{}", decide::pick(&home, &own_id(&home), key, decide::Choice::Retract)?),
         ["pick", key, side] => println!("{}", decide::pick(&home, &own_id(&home), key, decide::Choice::Side(side.to_string()))?),
-        ["allowed", agent] => deliver::allowed(&home, agent)?,
+        ["allowed", agent] => deliver::may_run(&home, agent)?,
+        ["readable", agent] => deliver::may_read(&home, agent)?,
         ["pending", agent] => deliver::print_pending(&home, agent)?,
         ["wait", agent] => deliver::wait(&home, agent)?,
         ["hook", agent, event] => deliver::hook(&home, agent, event)?,

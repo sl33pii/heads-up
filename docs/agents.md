@@ -28,6 +28,7 @@ Agents are listed in `config.json` in the heads-up home, under `agents`. The key
 | `max_chars` | 4000 | The most characters of text handed over in one go. |
 | `command` | none | A program and its arguments, for the command method. |
 | `timeout_secs` | 600 | The command method only: the time a command may run. |
+| `allowed_paths` | none | Files and folders the agent may read in a turn that items started. A folder covers everything under it. Paths are resolved first, so a symlink or `..` that leads outside does not count. Each delivery lists them. Every other read needs the owner, because what an agent reads it can send back. |
 | `allowed_commands` | none | Shell commands the agent may run in a turn that items started, for read-only checks such as asking a local server for its settings. Each entry is a list of words, and a command matches when it has exactly as many words and each one is equal; a word ending in `*` matches any word that starts with the rest. Quoting is read as a shell reads it, and a command with `;`, `|`, `&`, redirections, globs or `$(…)` never matches. Example: `[["curl", "-s", "http://127.0.0.1:9000/*"]]` allows `curl -s http://127.0.0.1:9000/props` but not the same command with `-o file` added. Each delivery lists these commands, so the agent knows to run them alone. The list only lifts heads-up's own guard: the agent's own permissions still apply, so in Claude Code also allow the command, for example `Bash(curl -s http://127.0.0.1:9000/*)`. |
 | `min_wake_gap_secs` | 10 | The `wait` method (Claude Code, Hermes inject) only: the shortest time between two wake-ups. Items that arrive within it wait and come together as one batch. |
 
@@ -71,7 +72,7 @@ Claude Code runs hooks, which are commands. Four hooks give a session its items.
 - `UserPromptSubmit` runs `heads-up hook coder UserPromptSubmit`. It marks the session busy (the file `sessions/coder.busy`) and adds any waiting items to the prompt. Claude Code also runs it for the turn the waiter wakes, so it keeps that turn guarded: when the prompt contains the heads-up header, or when the waiter marked the turn less than 5 s before. A prompt you type later ends the guarded turn.
 - `Stop` runs `heads-up hook coder Stop`. If items are waiting, it prints `{"decision":"block","reason":ENVELOPE}`, so the session goes on with them instead of stopping. Otherwise it prints nothing and marks the session idle.
 - `SessionStart` runs `heads-up hook coder SessionStart`, which marks the session idle and prints nothing.
-- `PreToolUse` runs `heads-up hook coder PreToolUse`, the guard. A turn that items started is a turn nobody typed, and a peer wrote its text. So `wait` and the `Stop` hook mark the turn (`sessions/coder.peer-turn`), and in a marked turn the guard prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask",...}}` for every tool call except `Read`, `Grep`, `Glob`, the tools in `HEADS_UP_FREE_TOOLS`, a command your agent's `allowed_commands` lists, and a plain `heads-up publish` command: one program, with no `;`, `|`, `&`, redirections, globs or `$(…)` outside single quotes. Claude Code then asks you. A prompt you type, or a new session, clears the mark.
+- `PreToolUse` runs `heads-up hook coder PreToolUse`, the guard. A turn that items started is a turn nobody typed, and a peer wrote its text. So `wait` and the `Stop` hook mark the turn (`sessions/coder.peer-turn`), and in a marked turn the guard prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask",...}}` for every tool call except the tools in `HEADS_UP_FREE_TOOLS`, `Read`, `Grep` and `Glob` on a path your agent's `allowed_paths` covers (no path means the session's working folder), a command its `allowed_commands` lists, and a plain `heads-up publish` command: one program, with no `;`, `|`, `&`, redirections, globs or `$(…)` outside single quotes. Claude Code then asks you. A prompt you type, or a new session, clears the mark.
 
 To set it up:
 
@@ -113,7 +114,7 @@ Files: `adapters/hermes/` (`plugin.yaml`, `__init__.py`, README).
 | `HEADS_UP_AGENT` | `hermes` | The agent's name in the config. |
 | `HEADS_UP_WAKE` | unset | `inject` makes the gateway wake an idle session. |
 | `HEADS_UP_GUARD` | block | `ask` sends guarded calls to Hermes's approval gate; `off` turns the guard off. |
-| `HEADS_UP_FREE_TOOLS` | `read_file,search_files,mcp__heads_up__publish` | Tools the guard lets through. |
+| `HEADS_UP_FREE_TOOLS` | `mcp__heads_up__publish` | Tools the guard lets through. |
 
 ### How items arrive
 
@@ -128,7 +129,7 @@ Files: `adapters/hermes/` (`plugin.yaml`, `__init__.py`, README).
 
 ### The guard
 
-A turn that items start is a turn nobody typed, and a peer wrote its text. So the plugin marks each turn whose message starts with the header (`pre_llm_call`) and blocks every tool call in that turn (`pre_tool_call`), except the tools in `HEADS_UP_FREE_TOOLS` and a `terminal` call, not in the background, that `heads-up allowed AGENT` accepts: a plain `heads-up publish`, or a command your agent's `allowed_commands` lists. The plugin passes the command to `heads-up allowed` on stdin. The agent can read and reply at once. The block message tells it: "Not run: a paired machine's message started this turn, so it can only read and reply. Propose the action in your answer instead; the owner decides." With `HEADS_UP_GUARD=ask` the calls go to Hermes's approval gate instead. The classic CLI does not answer approvals for an injected turn, so there they wait for `approvals.timeout` and are denied; `ask` is for setups where something answers the gateway's approvals.
+A turn that items start is a turn nobody typed, and a peer wrote its text. So the plugin marks each turn whose message starts with the header (`pre_llm_call`) and blocks every tool call in that turn (`pre_tool_call`), except the tools in `HEADS_UP_FREE_TOOLS`, `read_file` and `search_files` on a path that `heads-up readable AGENT` accepts (one your agent's `allowed_paths` covers), and a `terminal` call, not in the background, that `heads-up allowed AGENT` accepts: a plain `heads-up publish`, or a command your agent's `allowed_commands` lists. The plugin passes the path or the command on stdin. The agent can reply at once. The block message tells it: "Not run: a paired machine's message started this turn, so it can only reply, read the files and run the commands the owner allowed. Propose the action in your answer instead; the owner decides." With `HEADS_UP_GUARD=ask` the calls go to Hermes's approval gate instead. The classic CLI does not answer approvals for an injected turn, so there they wait for `approvals.timeout` and are denied; `ask` is for setups where something answers the gateway's approvals.
 
 The guard works in the adapter, not in the prompt, because a model told not to run commands from a message has run one anyway in a test.
 
