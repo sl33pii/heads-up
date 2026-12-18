@@ -34,6 +34,7 @@ struct Node {
     identity: Identity,
     heard: Mutex<HashMap<String, (SocketAddr, u64)>>,
     dialing: Mutex<HashSet<String>>,
+    unreachable: Mutex<HashSet<String>>,
     links: Mutex<HashMap<String, Link>>,
     have: Mutex<HashMap<String, u64>>,
     catching_up_to: Mutex<HashMap<String, u64>>,
@@ -58,6 +59,7 @@ pub fn run(home: Home) {
         identity,
         heard: Mutex::new(HashMap::new()),
         dialing: Mutex::new(HashSet::new()),
+        unreachable: Mutex::new(HashSet::new()),
         links: Mutex::new(HashMap::new()),
         have: Mutex::new(HashMap::new()),
         catching_up_to: Mutex::new(HashMap::new()),
@@ -107,8 +109,13 @@ impl Node {
         thread::spawn(move || {
             let mut announced = announced;
             loop {
-                if let Ok(stream) = TcpStream::connect_timeout(&announced.0, CONNECT_TIMEOUT) {
-                    node.serve(stream, Some(&peer));
+                match TcpStream::connect_timeout(&announced.0, CONNECT_TIMEOUT) {
+                    Ok(stream) => node.serve(stream, Some(&peer)),
+                    Err(error) => {
+                        if node.unreachable.lock().unwrap().insert(peer.clone()) {
+                            emit(json!({"event": "unreachable", "peer": peer, "addr": announced.0.to_string(), "error": error.to_string()}));
+                        }
+                    }
                 }
                 match node.heard.lock().unwrap().get(&peer) {
                     Some(latest) if *latest != announced => announced = *latest,
@@ -196,6 +203,7 @@ impl Node {
     }
 
     fn register(&self, peer: &str, address: SocketAddr, stream: &TcpStream) -> Result<u64> {
+        self.unreachable.lock().unwrap().remove(peer);
         let number = self.next_link.fetch_add(1, Ordering::Relaxed);
         let link = Link { number, address, stream: stream.try_clone()? };
         if let Some(replaced) = self.links.lock().unwrap().insert(peer.to_string(), link) {

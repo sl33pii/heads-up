@@ -156,6 +156,21 @@ try:
     values = [text for text in woken.splitlines() if text.startswith("value ")]
     assert values == ["value 2002"], f"the agent saw a fact from the middle of the catch-up: {values}"
     assert os.listdir(f"{server_home}/catching-up") == []
+
+    ghost = "ff" * 32
+    heads_up(laptop_home, "approve", ghost, "ghost")
+    mark = len(laptop.events)
+    announce = (f"import socket, time\n"
+                f"s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+                f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)\n"
+                f"for _ in range(4):\n"
+                f"    s.sendto(b'{{\"heads-up\":0,\"device\":\"{ghost}\",\"port\":21599,\"started\":1}}', ('10.9.0.255', 21500))\n"
+                f"    time.sleep(1)\n")
+    sp.run(["ip", "netns", "exec", "server", sys.executable, "-c", announce], check=True)
+    laptop.wait(kind("unreachable", peer=ghost, addr="10.9.0.11:21599"), since=mark)
+    time.sleep(1)
+    unreachable = [e for e in laptop.events[mark:] if e["event"] == "unreachable"]
+    assert len(unreachable) == 1 and "error" in unreachable[0], f"one event per outage, not per announcement: {unreachable}"
 finally:
     for process in processes:
         try:

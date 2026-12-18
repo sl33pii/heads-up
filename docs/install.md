@@ -79,6 +79,8 @@ For example with firewalld (not run while writing this page):
     sudo firewall-cmd --permanent --add-port=21500/udp --add-port=21501/tcp
     sudo firewall-cmd --reload
 
+A rule added without `--permanent` is gone after the next reboot. When the node prints `discovered` for the other machine but never `connected`, look for an `unreachable` event: its `error` is often `No route to host`, which is how a firewall that rejects the port shows up.
+
 The ports are fixed. A machine can run one node, because two nodes would both bind them.
 
 ## Run the node

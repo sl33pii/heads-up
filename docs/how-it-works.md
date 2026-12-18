@@ -129,6 +129,7 @@ The agent answers by running `heads-up publish`, or with the MCP `publish` tool,
 | `listening` | `addr` | The node accepts connections. |
 | `discovered` | `peer`, `addr` | An announcement from a new or moved device. |
 | `connected` | `peer` | An approved peer passed the handshake and the hello. |
+| `unreachable` | `peer`, `addr`, `error` | Dialing an approved peer failed, usually because a firewall drops the port. Printed once, then again only after a connection to that peer has worked. |
 | `refused` | `peer`, `reason`, and `file` when blocked | The peer is not in your `approved` file, or it is blocked. |
 | `disconnected` | `peer` | The connection ended. |
 | `received` | `from`, `seq` | A new entry was stored. |
