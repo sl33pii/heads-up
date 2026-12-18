@@ -4,6 +4,74 @@ Share context between AI agents on different machines, in real time and peer to 
 
 If you use more than one model or agent, on more than one machine, each of them only knows what you told it there. Change something in one place and the others don't find out until something breaks, or until you copy the news across yourself. heads-up is meant to carry it for you.
 
+![Three terminals. On laptop, heads-up publish sends "The staging database moved to port 5433." on topic deploy and prints 1. On server, the node log shows laptop discovered, connected, and its item received. Below, heads-up wait coder on server prints the item as the agent is given it, and heads-up publish --reply-to answers "Thanks, updated the connection string." Back on laptop, heads-up wait coder prints that answer.](docs/images/send-and-answer.svg)
+
+One item goes from `laptop` to the agent on `server`, and the answer comes back. Here a shell stands in for the agents: `heads-up wait coder` is the command the Claude Code hooks run, and it prints the text the agent is given.
+
+## Use it
+
+You need Linux, a Rust toolchain, and two machines on the same IPv4 network segment. Here they are called `laptop` and `server`. To try it on one computer, use [this recipe](docs/install.md#try-it-on-one-computer). [Install and pair two machines](docs/install.md) explains each step.
+
+1. Build and install, on both machines. `~/.local/bin` must be on your `PATH`.
+
+       cargo build --release
+       install -D -m 755 target/release/heads-up ~/.local/bin/heads-up
+
+2. Create an identity on each machine. `init` prints the device id, 64 hex digits.
+
+       laptop$ heads-up init laptop
+       server$ heads-up init server
+
+3. Approve each other. Compare the ids over a channel you trust, then give each machine the other's id. One side alone is not enough.
+
+       laptop$ heads-up approve SERVER_ID server
+       server$ heads-up approve LAPTOP_ID laptop
+
+4. Share a topic, and name the agent that receives items. A new machine shares nothing. Edit `~/.heads-up/config.json` on `laptop`:
+
+       {"name":"laptop","shared_topics":["deploy"],"agents":{"coder":{}}}
+
+   and on `server`:
+
+       {"name":"server","shared_topics":["deploy"],"agents":{"coder":{"machines":["laptop"]}}}
+
+5. Run the node on both machines, and leave it running. It needs UDP port 21500 and TCP port 21501 [open in the firewall](docs/install.md#open-the-ports). It prints one JSON line per event.
+
+       heads-up run
+
+6. Publish an item on `laptop`. It prints the `seq` of the item, and the node sends it at once.
+
+       laptop$ heads-up publish --agent coder --topic deploy "The staging database moved to port 5433."
+       1
+
+7. Connect the agent on `server`. For Claude Code, merge the hooks in [adapters/claude-code/settings.json](adapters/claude-code/settings.json) into your settings. [Connect an agent](docs/agents.md) covers Hermes Agent, MCP clients and any other program. To see what waits for the agent without delivering it:
+
+       server$ heads-up pending coder
+
+8. Open the terminal view on either machine. `q` quits.
+
+       heads-up tui
+
+   Screen 1 shows the paired machines and their state, and the devices seen on the network that you have not approved. `a` approves one.
+
+   ![heads-up tui on server, screen 1 Machines. Paired machines: laptop, connected, at 10.9.0.10. Unpaired devices seen on the network: one device id, discovered at 10.9.0.12, selected.](docs/images/tui-machines.svg)
+
+   Screen 2 lists the items, newest first. `[replaced]` marks a fact that a newer item replaced.
+
+   ![heads-up tui on server, screen 2 Items. Six rows with time, machine, who stated it, topic, kind, reference and text, such as "Uploads are capped at 50 MB." from laptop and "Thanks, updated the connection string." from server. "CI runs on Python 3.12." is marked replaced.](docs/images/tui-items.svg)
+
+   Screen 3 lists the facts that two machines changed without seeing each other. Until you decide, agents get a notice instead of a value. Here `laptop` and `server` disagree on `upload-limit`. `Enter` picks a side, `t` types a new value.
+
+   ![heads-up tui on server, screen 3 Conflicts, showing the sides of upload-limit on topic deploy: laptop says "Uploads are capped at 50 MB.", server says "Uploads are capped at 20 MB."](docs/images/tui-conflict.svg)
+
+   Screen 4 shows the topics this machine shares, and what each agent may read and run in a turn that carries items.
+
+   ![heads-up tui on server, screen 4 Sharing. Shared topics: deploy and ci. Agent coder: allowed paths /srv/app/config, allowed commands curl -s http://127.0.0.1:9000/*.](docs/images/tui-sharing.svg)
+
+   [The terminal view](docs/tui.md) lists every key.
+
+The pictures come from the real program: [docs/images/make.py](docs/images/make.py) runs `laptop`, `server` and `desk` in network namespaces and draws them again.
+
 ## The plan
 
 - Each machine runs a small node. Nodes find each other on the local network and connect directly over an encrypted connection. There is no central server.
