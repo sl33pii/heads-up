@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::changes::Changes;
 use crate::clock;
 use crate::config::{self, Config};
 use crate::facts::Facts;
@@ -60,9 +61,11 @@ pub fn wait(home: &Home, agent: &str) -> io::Result<()> {
         Err(TryLockError::Error(error)) => return Err(error),
     }
     let session = parent_id();
+    let mut changes = Changes::new(home);
     while parent_id() == session {
         if !home.busy(agent).exists()
             && !woken_too_recently(home, agent)?
+            && changes.worth_a_look()
             && let Some(batch) = pending_batch(home, agent, Answer::Command)?
         {
             fs::write(home.woken(agent), clock::now_utc())?;

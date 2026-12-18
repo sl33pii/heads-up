@@ -33,8 +33,12 @@ impl Home {
         self.root.join("log.jsonl")
     }
 
+    pub fn peers_folder(&self) -> PathBuf {
+        self.root.join("peers")
+    }
+
     pub fn copy_of(&self, peer: &str) -> PathBuf {
-        self.root.join("peers").join(format!("{peer}.jsonl"))
+        self.peers_folder().join(format!("{peer}.jsonl"))
     }
 
     pub fn bookmark(&self, agent: &str, source: &str) -> PathBuf {

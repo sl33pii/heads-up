@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::changes::Changes;
 use crate::config::{self, Agent};
 use crate::home::Home;
 use crate::inbox::{self, Pending};
@@ -39,6 +40,7 @@ fn watch(home: Arc<Home>) {
 
 fn serve(home: &Home, name: &str) {
     let id = crate::own_id(home);
+    let mut changes = Changes::new(home);
     loop {
         let Ok(config) = config::load(home) else {
             thread::sleep(RETRY_AFTER);
@@ -48,10 +50,13 @@ fn serve(home: &Home, name: &str) {
             thread::sleep(IDLE_POLL);
             continue;
         };
-        for item in inbox::pending(home, &config, &id, name).unwrap_or_default() {
-            if !deliver(home, name, agent, &item) {
-                thread::sleep(RETRY_AFTER);
-                break;
+        if changes.worth_a_look() {
+            for item in inbox::pending(home, &config, &id, name).unwrap_or_default() {
+                if !deliver(home, name, agent, &item) {
+                    thread::sleep(RETRY_AFTER);
+                    changes.look_again();
+                    break;
+                }
             }
         }
         thread::sleep(IDLE_POLL);

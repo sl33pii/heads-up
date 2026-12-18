@@ -2,6 +2,7 @@ use std::io;
 use std::thread;
 use std::time::Duration;
 
+use crate::changes::Changes;
 use crate::clock;
 use crate::config::{self, Config};
 use crate::facts::Facts;
@@ -54,9 +55,11 @@ pub enum Choice {
 pub fn start(home: &Home, own_id: &str) {
     let (home, own_id) = (home.clone(), own_id.to_string());
     thread::spawn(move || {
+        let mut changes = Changes::new(&home);
         loop {
             if let Ok(config) = config::load(&home)
                 && !config.rules.is_empty()
+                && changes.worth_a_look()
                 && let Some(item) = rule_decision(&home, &config, &own_id)
                 && let Err(error) = publish::publish(&home, &own_id, item)
             {

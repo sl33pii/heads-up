@@ -92,7 +92,7 @@ Two current entries for one key that do not replace each other were stated witho
 - A publish into a held key replaces only this machine's own side, so the hold stays until something replaces every side.
 - `heads-up conflicts` lists each held key with every side's text.
 - `heads-up pick KEY REF` (or `--text TEXT`, or `--retract`) publishes your decision: an entry with `decision: true` and `by: "owner on MACHINE"` that replaces every side. It syncs like any entry and ends the hold everywhere.
-- Standing rules in `config.json` decide without you. `"rules": {"default": "laptop", "topics": {"hardware": "server"}}` makes `laptop` win every conflict, except on topic `hardware`, where `server` wins. A rule applies only when the machine it names has a side. The node checks for conflicts every 200 ms and publishes the decision as `by: "rule on MACHINE"`. Only the machine whose config has the rule publishes; the others hold until the decision arrives. Rules never act on a conflict that already has a decision on one side, such as two rules that disagree: that waits for your pick.
+- Standing rules in `config.json` decide without you. `"rules": {"default": "laptop", "topics": {"hardware": "server"}}` makes `laptop` win every conflict, except on topic `hardware`, where `server` wins. A rule applies only when the machine it names has a side. The node checks for conflicts when a log or `config.json` changes and publishes the decision as `by: "rule on MACHINE"`. Only the machine whose config has the rule publishes; the others hold until the decision arrives. Rules never act on a conflict that already has a decision on one side, such as two rules that disagree: that waits for your pick.
 
 ```
 $ heads-up conflicts
@@ -137,6 +137,12 @@ The agent answers by running `heads-up publish`, or with the MCP `publish` tool,
 | `equivocation` | `peer`, `seq` | The peer sent a different entry for a `seq` you hold. |
 
 Errors that end a connection go to stderr as `connection ended: REASON`.
+
+## How long items are kept
+
+Forever. Nothing trims or compacts a log, because a peer that was away catches up by number from it, and the current facts are worked out from all of it. Do not trim or delete a log by hand: its entries are numbered from it, so peers would miss what you publish next.
+
+The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a release build takes about 20 ms to publish one and about 45 ms to work out an agent's inbox; with 100,000, about 100 ms and 200 ms. So `wait`, the command adapter and the standing rules do not re-read the logs on a timer. They look when a log, `config.json`, `approved` or a catch-up marker has changed, and every 5 seconds regardless (`changes.rs`). An idle waiter used 1.5% of one core at 10,000 items.
 
 ## Files in the home
 
