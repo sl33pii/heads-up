@@ -202,7 +202,8 @@ fn compose(home: &Home, config: &Config, agent: &str, settings: &config::Agent, 
     let own = own_id(home);
     let how_to_answer = match answer {
         Answer::Command => format!(
-            "\nTo answer an item, run: heads-up publish --agent {agent} --topic <topic> --reply-to <ref> \"<answer>\", where <ref> is the ref after \"item\", not the one after \"replies to\"{}",
+            "\nTo answer an item, run: {} publish --agent {agent} --topic <topic> --reply-to <ref> \"<answer>\", where <ref> is the ref after \"item\", not the one after \"replies to\"{}",
+            command_word(),
             allowed_note(config, agent)
         ),
         Answer::Tool => "\nTo answer an item, use the publish tool with the item's topic and, as reply_to, the ref after \"item\", not the one after \"replies to\".".to_string(),
@@ -367,6 +368,14 @@ pub fn may_read(home: &Home, agent: &str) -> io::Result<()> {
     let mut path = String::new();
     io::stdin().read_to_string(&mut path)?;
     exit(if guard::is_readable(Path::new(path.trim_end_matches('\n')), &allowed(home, agent).paths) { 0 } else { 1 })
+}
+
+fn command_word() -> String {
+    match std::env::var("HEADS_UP_COMMAND") {
+        Ok(path) if path.contains(' ') => format!("'{path}'"),
+        Ok(path) => path,
+        Err(_) => "heads-up".to_string(),
+    }
 }
 
 fn allowed_note(config: &Config, agent: &str) -> String {

@@ -821,4 +821,15 @@ for when, says in [(None, True), ("now", True), ("next-turn", True), ("session-s
     assert ("hands items over only when the agent calls check_messages" in r.stderr) == says, (when, r.stderr)
 assert run(make_home({"coder": {"when": "next-turn"}}), "mcp", "coder").stderr == 'heads-up: coder: "when" is "next-turn", but this server hands items over only when the agent calls check_messages\n'
 
+home = make_home({"hermes": {}})
+receive(home, entry(1, "please reply"))
+os.environ["HEADS_UP_HOME"] = home
+without_it = load_plugin(HEADS_UP_BIN=B, HEADS_UP_AGENT="hermes", PATH="/usr/bin:/bin")
+context = without_it.items_at("mid-turn")
+del os.environ["HEADS_UP_HOME"]
+assert f"run: {B} publish --agent hermes" in context, f"an agent that cannot find heads-up is told the whole path: {context}"
+assert run(home, "allowed", "hermes", stdin=f'{B} publish --agent hermes --topic deploy "ok"').returncode == 0
+for command in [f"{B} revoke server", f"{B} share secrets", "/tmp/elsewhere/heads-up publish x", "./heads-up publish x", f"{B} publish x; touch /tmp/y"]:
+    assert run(home, "allowed", "hermes", stdin=command).returncode == 1, command
+
 print("ALL PASS")

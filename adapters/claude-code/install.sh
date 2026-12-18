@@ -121,7 +121,7 @@ if result == current:
 write(result)
 if action == "install":
     print(f"  added the heads-up hooks for {agent} to {settings}, each running {heads_up}")
-    print("  they apply to Claude Code sessions started from now on")
+    print("  new Claude Code sessions use them, and a session that is already open may pick them up at once")
 else:
     print(f"  removed the heads-up hooks for {agent} from {settings}")
     print(f"  the agent {agent} stays in the heads-up config")

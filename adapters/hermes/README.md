@@ -16,7 +16,7 @@ By hand:
 2. Copy this folder to `$HERMES_HOME/plugins/heads-up`.
 3. Add `heads-up` to `plugins.enabled` in Hermes's config.
 4. Set these in Hermes's environment:
-   - `HEADS_UP_BIN`: the path of the `heads-up` binary. Without it the plugin looks on the `PATH`, then for `~/.local/bin/heads-up`, because Hermes may run without your shell's `PATH`.
+   - `HEADS_UP_BIN`: the path of the `heads-up` binary. Without it the plugin looks on the `PATH`, then for `~/.local/bin/heads-up`, because Hermes may run without your shell's `PATH`. In that case each delivery tells the agent to answer with the whole path, and the guard accepts `publish` from that path as it does `heads-up publish`.
    - `HEADS_UP_AGENT`: the agent's name in the heads-up config (default `hermes`).
 
 ## How items arrive

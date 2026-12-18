@@ -72,8 +72,13 @@ fn words_of(command: &str) -> Option<Vec<String>> {
 }
 
 pub fn is_plain_publish(command: &str) -> bool {
-    let command = command.trim();
-    command.starts_with("heads-up publish ") && runs_one_program(command)
+    let Some(words) = words_of(command) else { return false };
+    matches!(words.as_slice(), [program, verb, _, ..] if verb == "publish" && is_heads_up(program))
+}
+
+fn is_heads_up(program: &str) -> bool {
+    let path = Path::new(program);
+    program == "heads-up" || (path.is_absolute() && path.canonicalize().ok().is_some_and(|path| std::env::current_exe().is_ok_and(|own| own == path)))
 }
 
 fn runs_one_program(command: &str) -> bool {

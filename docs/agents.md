@@ -240,6 +240,8 @@ A peer wrote the text of an item, so any turn that carries one is guarded, wheth
 
 The guard works in the adapter, not in the prompt, because a model told not to run commands from a message has run one anyway in a test.
 
+If Hermes's `PATH` lacks `heads-up`, each delivery names the program by its whole path in the answering command, and the guard lets that through as it does `heads-up publish`.
+
 For the reply to pass the guard, give Hermes the MCP server `heads-up mcp AGENT` under the name `heads_up`, so the tool is called `mcp__heads_up__publish`. The `heads-up publish` command in the envelope runs through Hermes's shell tool, and the guard holds that one for approval.
 
 ## An MCP-only agent

@@ -7,6 +7,7 @@ import threading
 import time
 
 HEADS_UP = os.environ.get("HEADS_UP_BIN") or shutil.which("heads-up") or os.path.expanduser("~/.local/bin/heads-up")
+FOUND_BY_NAME = shutil.which("heads-up") is not None
 AGENT = os.environ.get("HEADS_UP_AGENT", "hermes")
 HEADER = "heads-up: new items from paired machines."
 FREE_TOOLS = set(os.environ.get("HEADS_UP_FREE_TOOLS", "mcp__heads_up__publish").split(","))
@@ -26,9 +27,16 @@ def guard_peer_turn(tool_name=None, args=None, turn_id=None, **_):
     return {"action": "block", "message": "Not run: a paired machine's message is part of this turn, so it can only reply, read the files and run the commands the owner allowed. Propose the action in your answer instead; the owner decides."}
 
 
+def run_heads_up(arguments, **options):
+    environment = dict(os.environ)
+    if not FOUND_BY_NAME:
+        environment["HEADS_UP_COMMAND"] = HEADS_UP
+    return subprocess.run([HEADS_UP, *arguments], env=environment, capture_output=True, text=True, **options)
+
+
 def heads_up_agrees(question, subject):
     try:
-        return subprocess.run([HEADS_UP, question, AGENT], input=subject, capture_output=True, text=True, timeout=10).returncode == 0
+        return run_heads_up([question, AGENT], input=subject, timeout=10).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -54,7 +62,7 @@ def note_items_in_result(tool_name=None, args=None, result=None, turn_id=None, *
 
 
 def items_at(moment):
-    output = subprocess.run([HEADS_UP, "hermes-hook", AGENT, moment], input="", capture_output=True, text=True, timeout=10).stdout
+    output = run_heads_up(["hermes-hook", AGENT, moment], input="", timeout=10).stdout
     return json.loads(output or "{}").get("context")
 
 
@@ -77,7 +85,7 @@ def add_items_at_turn_start(turn_id=None, is_first_turn=False, **_):
 
 def inject_new_items():
     while True:
-        waited = subprocess.run([HEADS_UP, "wait", AGENT], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        waited = run_heads_up(["wait", AGENT], stdin=subprocess.DEVNULL)
         if waited.returncode != 2 or not waited.stderr.startswith(HEADER):
             print(f"heads-up: wait failed: {waited.stderr.strip()}", file=sys.stderr)
             time.sleep(5)
