@@ -9,6 +9,7 @@ python3 tests/commands_check.py
 python3 tests/node_check.py
 python3 tests/facts_check.py
 python3 tests/three_check.py
+python3 tests/docs_check.py
 cargo build --locked --release
 python3 prototypes/lan-check/check.py target/release/heads-up "$(mktemp -d)"
 

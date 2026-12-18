@@ -198,6 +198,7 @@ Save this as `lan.sh`:
     server $HEADS_UP init server
     laptop $HEADS_UP approve "$(server $HEADS_UP id)" server
     server $HEADS_UP approve "$(laptop $HEADS_UP id)" laptop
+    echo '{"name":"laptop","shared_topics":["deploy"]}' > /tmp/hu-demo/laptop/config.json
     laptop $HEADS_UP run > /tmp/hu-laptop.out 2>&1 &
     server $HEADS_UP run > /tmp/hu-server.out 2>&1 &
     sleep 4
