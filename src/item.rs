@@ -50,7 +50,8 @@ impl Entry {
 
 impl fmt::Display for Ref {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}:{}", &self.from[..self.from.len().min(8)], self.seq)
+        let device: String = self.from.chars().take(8).collect();
+        write!(f, "{device}:{}", self.seq)
     }
 }
 
@@ -89,8 +90,7 @@ fn assigned_names(text: &str) -> impl Iterator<Item = &str> {
             return None;
         }
         let before = text[..at].trim_end_matches([' ', '"', '\'']);
-        let start = before.rfind(|c: char| !(c.is_ascii_alphanumeric() || "_-.".contains(c))).map_or(0, |i| i + 1);
-        Some(&before[start..])
+        before.rsplit(|c: char| !(c.is_ascii_alphanumeric() || "_-.".contains(c))).next()
     })
 }
 

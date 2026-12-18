@@ -53,14 +53,14 @@ pub fn publish(home: &Home, own_id: &str, item: Item) -> io::Result<u64> {
             home.config().display()
         )));
     }
-    let checked = [Some(&item.topic), item.key.as_ref(), item.text.as_ref()];
+    let checked = [Some(&item.by), Some(&item.topic), item.key.as_ref(), item.text.as_ref()];
     if let Some(found) = checked.into_iter().flatten().find_map(|text| item::looks_like_a_secret(text)) {
         return Err(io::Error::other(format!("not published: the item seems to contain {found}")));
     }
     log::publish(&home.own_log(), own_id, item)
 }
 
-fn resolve_ref(home: &Home, own_id: &str, text: &str) -> io::Result<Ref> {
+pub fn resolve_ref(home: &Home, own_id: &str, text: &str) -> io::Result<Ref> {
     let invalid = || io::Error::other(format!("not a reference to an item: {text:?} (expected DEVICE:SEQ)"));
     let (device, seq) = text.split_once(':').ok_or_else(invalid)?;
     let seq: u64 = seq.parse().map_err(|_| invalid())?;

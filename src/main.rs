@@ -48,6 +48,7 @@ Conflicts (two machines changed one key without seeing each other):
 
 Deliver to an agent:
   pending AGENT             print the items waiting for AGENT, without delivering them
+  show DEVICE:SEQ           print one item whole
   wait AGENT                wait for items, print them to stderr and exit 2 (Claude Code asyncRewake)
   hook AGENT EVENT          print items as a Claude Code hook's output
   hermes-hook AGENT         print items as a Hermes Agent shell hook's output
@@ -101,6 +102,7 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["allowed", agent] => deliver::may_run(&home, agent)?,
         ["readable", agent] => deliver::may_read(&home, agent)?,
         ["pending", agent] => deliver::print_pending(&home, agent)?,
+        ["show", reference] => deliver::show(&home, reference)?,
         ["wait", agent] => deliver::wait(&home, agent)?,
         ["hook", agent, event] => deliver::hook(&home, agent, event)?,
         ["hermes-hook", agent] => deliver::hermes_hook(&home, agent)?,

@@ -318,6 +318,28 @@ def rules_that_race_still_end_the_same_everywhere():
     return f"one rule fired first, {current['desk'][0]} everywhere"
 
 
+def a_full_disk_loses_no_item():
+    laptop, server = Machine("full", "laptop"), None
+    home = f"{WORK}/full/server"
+    os.makedirs(home)
+    sp.run(["mount", "-t", "tmpfs", "-o", "size=300k", "tmpfs", home], check=True)
+    server = Machine("full", "server")
+    server.configure(agents={})
+    laptop.run("approve", server.id, "server")
+    server.run("approve", laptop.id, "laptop")
+    for number in range(1, 31):
+        laptop.run("publish", "--agent", "ops", "--topic", "ops", f"report {number} " + "x " * 2000)
+    with open(f"{home}/filler", "wb") as filler:
+        filler.write(b"0" * (200 * 1024))
+    laptop.start()
+    server.start()
+    eventually(lambda: server.copy_of(laptop) and len(server.copy_of(laptop).splitlines()) > 3, [laptop, server], "a first few items")
+    time.sleep(2)
+    assert server.copy_of(laptop) != laptop.log(), "the disk did not fill"
+    os.remove(f"{home}/filler")
+    eventually(lambda: server.copy_of(laptop) == laptop.log(), [laptop, server], "every item after space is freed")
+
+
 def woken_while_server_answers_late(desk, server):
     waiter = sp.Popen([HEADS_UP, "--home", desk.home, "wait", "reader"], stdout=sp.DEVNULL, stderr=sp.PIPE, text=True, start_new_session=True)
     time.sleep(0.5)
@@ -375,6 +397,7 @@ try:
         a_peer_that_answers_late_is_waited_for_before_a_replaced_value_is_given,
         a_peer_that_answers_late_is_waited_for_before_a_disputed_value_is_given,
         a_peer_that_stays_away_delays_delivery_only_briefly,
+        a_full_disk_loses_no_item,
     ]:
         began = time.time()
         outcome = scenario()

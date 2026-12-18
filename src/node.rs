@@ -300,7 +300,10 @@ impl Node {
         if entry.seq != last + 1 {
             return Err(format!("expected seq {} and got {}", last + 1, entry.seq).into());
         }
-        log::append_line(copy, line)?;
+        if let Err(error) = log::append_line(copy, line) {
+            have.remove(peer);
+            return Err(error.into());
+        }
         have.insert(peer.to_string(), entry.seq);
         drop(have);
 

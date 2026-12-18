@@ -16,6 +16,7 @@ use crate::guard;
 use crate::home::Home;
 use crate::inbox::{self, Pending};
 use crate::item::{Entry, Kind};
+use crate::publish;
 use crate::own_id;
 
 const WAIT_POLL: Duration = Duration::from_millis(100);
@@ -133,7 +134,7 @@ fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec
     };
     let facts = Facts::load(home, &own);
     let mut noticed = Vec::new();
-    let blocks: Vec<(String, String)> = found
+    let blocks: Vec<(String, String, String)> = found
         .iter()
         .map(|item| {
             let source = inbox::name_of_source(home, config, &own, &item.entry.from);
@@ -142,17 +143,17 @@ fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec
                 Some(_) if noticed.contains(&key) => format!("CONFLICT: {key}, as above."),
                 Some(sides) => {
                     noticed.push(key);
-                    conflict_notice(home, config, &own, key, &sides)
+                    one_line(&conflict_notice(home, config, &own, key, &sides))
                 }
                 None => item.entry.item.text.clone().unwrap_or_else(|| "(retracted)".to_string()),
             };
-            (item_heading(&item.entry, &source), body)
+            (one_line(&item_heading(&item.entry, &source)), indented(&body), item.entry.reference().to_string())
         })
         .collect();
 
     let mut text = HEADER.to_string();
     let mut fitting = 0;
-    for (heading, body) in &blocks {
+    for (heading, body, _) in &blocks {
         let block = format!("\n{heading}\n{body}");
         if length(&text) + length(&block) + length(&how_to_answer) > limit {
             break;
@@ -161,10 +162,10 @@ fn compose(home: &Home, config: &Config, agent: &str, answer: Answer, found: Vec
         fitting += 1;
     }
     if fitting == 0 {
-        let (heading, body) = blocks.first()?;
-        let note = |cut: usize| format!("\n[{cut} characters cut; run `heads-up pending {agent}` to see the item whole]");
+        let (heading, body, reference) = blocks.first()?;
+        let note = |cut: usize| format!("\n[{cut} characters cut; run `heads-up show {reference}` to see the item whole]");
         let overhead = length(HEADER) + length(heading) + 2 + length(&note(length(body))) + length(&how_to_answer);
-        let room = limit.saturating_sub(overhead).max(MIN_TEXT_KEPT).min(length(body));
+        let room = limit.saturating_sub(overhead).max(MIN_TEXT_KEPT + INDENT.len()).min(length(body));
         let kept: String = body.chars().take(room).collect();
         text = format!("{HEADER}\n{heading}\n{kept}{}", note(length(body) - room));
         fitting = 1;
@@ -282,6 +283,27 @@ fn item_heading(entry: &Entry, source: &str) -> String {
         heading.push_str(&format!(", replaces {}", replaced.join(", ")));
     }
     heading
+}
+
+const INDENT: &str = "  ";
+const LINE_BREAKS: [char; 7] = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
+
+fn one_line(text: &str) -> String {
+    text.chars().map(|c| if c.is_control() || LINE_BREAKS.contains(&c) { ' ' } else { c }).collect()
+}
+
+fn indented(text: &str) -> String {
+    let lines: Vec<String> = text.replace("\r\n", "\n").split(LINE_BREAKS).map(|line| format!("{INDENT}{line}")).collect();
+    lines.join("\n")
+}
+
+pub fn show(home: &Home, reference: &str) -> io::Result<()> {
+    let own = own_id(home);
+    let reference = publish::resolve_ref(home, &own, reference)?;
+    let facts = Facts::load(home, &own);
+    let entry = facts.find(&reference).ok_or_else(|| io::Error::other(format!("no item {reference} here")))?;
+    println!("{}", serde_json::to_string(entry)?);
+    Ok(())
 }
 
 fn length(text: &str) -> usize {

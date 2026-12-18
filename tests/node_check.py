@@ -153,7 +153,7 @@ try:
     server.wait(kind("caught-up", peer=laptop_id, seq=2002), timeout=60)
     _, woken = waiter.communicate(timeout=10)
     assert waiter.returncode == 2, woken
-    values = [text for text in woken.splitlines() if text.startswith("value ")]
+    values = [text.strip() for text in woken.splitlines() if text.strip().startswith("value ")]
     assert values == ["value 2002"], f"the agent saw a fact from the middle of the catch-up: {values}"
     assert os.listdir(f"{server_home}/catching-up") == []
 

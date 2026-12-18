@@ -42,7 +42,8 @@ pub fn pending(home: &Home, config: &Config, own_id: &str, agent_name: &str) -> 
         let after = bookmark(home, agent_name, &source.id);
         for line in log::lines(&source.log) {
             let Ok(entry) = item::parse_entry(&line) else { continue };
-            let wanted = entry.seq > after && entry.from == source.id && agent.wants_topic(&entry.item.topic) && entry.item.by != own_voice;
+            let said_by_this_agent = source.id == own_id && entry.item.by == own_voice;
+            let wanted = entry.seq > after && entry.from == source.id && agent.wants_topic(&entry.item.topic) && !said_by_this_agent;
             if wanted && !facts.is_replaced(&entry) {
                 found.push(Pending { entry, line });
             }
