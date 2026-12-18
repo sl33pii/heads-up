@@ -13,7 +13,7 @@ If you use more than one model or agent, on more than one machine, each of them 
 
 ## Status
 
-Early. The `heads-up` program in this folder works between two machines on one network, with Claude Code, Hermes Agent, any MCP client, and any other agent through a command you configure. Each fact carries what it replaces, so agents get the current value, and when two machines change one fact without seeing each other, that fact is held until you pick or a rule you set decides.
+Early. The `heads-up` program in this folder works between machines on one network (tried on two real ones, and tested with three in network namespaces), with Claude Code, Hermes Agent, any MCP client, and any other agent through a command you configure. Each fact carries what it replaces, so agents get the current value, and when two machines change one fact without seeing each other, that fact is held until you pick or a rule you set decides.
 
 - [Install and pair two machines](docs/install.md)
 - [How it works](docs/how-it-works.md): the path of one message

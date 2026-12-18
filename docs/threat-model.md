@@ -39,7 +39,7 @@ The owner's own machine, if compromised, is out of scope: it already holds every
 
 **Flooding.** A peer can send many items or very large ones, and every item delivered costs tokens and can wake an agent. Items have a size limit. Each agent gets only the topics and machines its owner chose, and is woken at most once per `min_wake_gap_secs` (10 s by default); what arrives in between comes as one batch.
 
-**Stale facts after time away.** Every item says who stated it, when, and what it replaces. A machine that was off catches up from each connected peer's log before it hands anything to an agent, and agents get the current facts, not the history: an item that something replaces is never delivered. A peer that is still off cannot be caught up with, so its newer facts arrive when it returns, and replace the old ones then.
+**Stale facts after time away.** Every item says who stated it, when, and what it replaces. A machine that was off catches up from each connected peer's log before it hands anything to an agent, and waits up to 2 seconds for its other approved peers to connect, and agents get the current facts, not the history: an item that something replaces is never delivered. A peer that is still off cannot be caught up with, so its newer facts arrive when it returns, and replace the old ones then.
 
 ## Not covered yet
 

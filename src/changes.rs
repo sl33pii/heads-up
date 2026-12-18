@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::home::Home;
+use crate::inbox;
 
 const LOOK_ANYWAY_AFTER: Duration = Duration::from_secs(5);
 
@@ -10,17 +11,17 @@ type Stamp = (PathBuf, u64, Option<SystemTime>);
 
 pub struct Changes {
     home: Home,
-    seen: Vec<Stamp>,
+    seen: Option<(bool, Vec<Stamp>)>,
     looked: Option<Instant>,
 }
 
 impl Changes {
     pub fn new(home: &Home) -> Changes {
-        Changes { home: home.clone(), seen: Vec::new(), looked: None }
+        Changes { home: home.clone(), seen: None, looked: None }
     }
 
     pub fn worth_a_look(&mut self) -> bool {
-        let now = self.stamps();
+        let now = Some((inbox::held(&self.home), self.stamps()));
         if now == self.seen && self.looked.is_some_and(|looked| looked.elapsed() < LOOK_ANYWAY_AFTER) {
             return false;
         }

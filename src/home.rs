@@ -57,6 +57,10 @@ impl Home {
         self.root.join("catching-up")
     }
 
+    pub fn peers_awaited(&self) -> PathBuf {
+        self.root.join("peers-awaited")
+    }
+
     pub fn busy(&self, agent: &str) -> PathBuf {
         self.root.join("sessions").join(format!("{agent}.busy"))
     }

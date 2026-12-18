@@ -70,13 +70,15 @@ Receiving an entry twice therefore changes nothing. The node never looks at the 
 
 ## 8. The inbox and the bookmark
 
-An agent has no queue. Its inbox is a view on the logs. While the node is still catching up with a peer (a `catching-up/ID` file exists), it is empty. Otherwise `inbox::pending` reads your own log and every approved peer's copy and keeps an entry when:
+An agent has no queue. Its inbox is a view on the logs. While the node is still catching up with a peer (a `catching-up/ID` file exists), or still waiting for peers to connect (see below), it is empty. Otherwise `inbox::pending` reads your own log and every approved peer's copy and keeps an entry when:
 
 - its `seq` is above the agent's bookmark for that source,
 - the source machine's name matches the agent's `machines` filter,
 - its topic matches the agent's `topics` filter,
 - the agent did not publish it itself (`by` is not `AGENT on MACHINE`),
 - no entry from any machine replaces it (`facts.rs`). An item that was replaced before an agent got it is never handed over; the agent gets the item that replaced it, whose heading says what it replaces.
+
+A node that has just started, or that gets its first link back after having none, may hold values that a peer replaced meanwhile. So it keeps the inbox empty until every approved peer is connected and caught up, for at most 2 seconds (`peers-awaited`). A peer that is off, or takes longer than that to connect, is not waited for: its newer facts arrive when it does.
 
 The bookmark is the file `bookmarks/AGENT/SOURCEID`, which holds a number. Every agent has its own, so a slow agent holds up nobody. The source includes your own log, so two agents on one machine see each other's items.
 
@@ -142,7 +144,7 @@ Errors that end a connection go to stderr as `connection ended: REASON`.
 
 Forever. Nothing trims or compacts a log, because a peer that was away catches up by number from it, and the current facts are worked out from all of it. Do not trim or delete a log by hand: its entries are numbered from it, so peers would miss what you publish next.
 
-The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a release build takes about 20 ms to publish one and about 45 ms to work out an agent's inbox; with 100,000, about 100 ms and 200 ms. So `wait`, the command adapter and the standing rules do not re-read the logs on a timer. They look when a log, `config.json`, `approved` or a catch-up marker has changed, and every 5 seconds regardless (`changes.rs`). An idle waiter used 1.5% of one core at 10,000 items.
+The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a release build takes about 20 ms to publish one and about 45 ms to work out an agent's inbox; with 100,000, about 100 ms and 200 ms. So `wait`, the command adapter and the standing rules do not re-read the logs on a timer. They look when a log, `config.json`, `approved` or a catch-up marker has changed, or a hold has run out, and every 5 seconds regardless (`changes.rs`). An idle waiter used 1.5% of one core at 10,000 items.
 
 ## Files in the home
 
@@ -156,6 +158,7 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 | `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |
 | `sessions/AGENT.busy`, `sessions/AGENT.peer-turn`, `sessions/AGENT.waiter` | The busy mark of a Claude Code session, the mark of a turn that items started, and the lock that keeps one waiter per agent. |
 | `catching-up/ID` | Exists while the node is still receiving what peer `ID` had when the link started. Agents get nothing while one exists. |
+| `peers-awaited` | Written when the node starts and when a first link comes up. Agents get nothing while it is less than 2 seconds old. The node removes it as soon as every approved peer is connected and caught up. |
 | `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |
 | `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`. |
 | `status.json` | Written by the running node on every event except `received`: `node` (`pid`, `listening`, `since_ms`) and `devices`, one entry per device id with `addr`, `state` (`discovered`, `connected`, `disconnected`, `unreachable`, `refused` or `blocked`), `since_ms` and `detail` (the error or the reason). It describes the last run, so read it together with `node.lock`. |

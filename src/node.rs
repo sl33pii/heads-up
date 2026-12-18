@@ -79,6 +79,10 @@ pub fn run(home: Home) {
         status: Mutex::new(Status::new(home.status())),
     });
 
+    if !peers::approved(&node.home).is_empty() {
+        node.await_peers();
+    }
+
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, TCP_PORT)).expect("cannot listen");
     node.emit(json!({"event": "listening", "addr": listener.local_addr().unwrap().to_string()}));
 
@@ -185,6 +189,7 @@ impl Node {
 
         stream.set_read_timeout(Some(IDLE_TIMEOUT))?;
         let number = self.register(&peer, address, &stream)?;
+        self.stop_awaiting_peers_if_all_are_current();
         self.emit(json!({"event": "connected", "peer": peer}));
 
         let stop = Arc::new(AtomicBool::new(false));
@@ -226,10 +231,28 @@ impl Node {
         self.unreachable.lock().unwrap().remove(peer);
         let number = self.next_link.fetch_add(1, Ordering::Relaxed);
         let link = Link { number, address, stream: stream.try_clone()? };
-        if let Some(replaced) = self.links.lock().unwrap().insert(peer.to_string(), link) {
+        let mut links = self.links.lock().unwrap();
+        if links.is_empty() {
+            self.await_peers();
+        }
+        if let Some(replaced) = links.insert(peer.to_string(), link) {
             let _ = replaced.stream.shutdown(Shutdown::Both);
         }
         Ok(number)
+    }
+
+    fn await_peers(&self) {
+        if let Err(error) = fs::write(self.home.peers_awaited(), "") {
+            eprintln!("heads-up: cannot hold the inbox while peers connect: {error}");
+        }
+    }
+
+    fn stop_awaiting_peers_if_all_are_current(&self) {
+        let links = self.links.lock().unwrap();
+        let all_linked = peers::approved(&self.home).iter().all(|peer| links.contains_key(&peer.id) || peers::is_blocked(&self.home, &peer.id));
+        if all_linked && self.catching_up_to.lock().unwrap().is_empty() {
+            let _ = fs::remove_file(self.home.peers_awaited());
+        }
     }
 
     fn unregister(&self, peer: &str, number: u64) -> bool {
@@ -285,6 +308,7 @@ impl Node {
         let target = self.catching_up_to.lock().unwrap().get(peer).copied();
         if target.is_some_and(|target| entry.seq >= target) {
             self.stop_catching_up(peer);
+            self.stop_awaiting_peers_if_all_are_current();
             self.emit(json!({"event": "caught-up", "peer": peer, "seq": entry.seq}));
         }
         Ok(())

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
@@ -14,6 +14,7 @@ use crate::log;
 use crate::peers;
 
 const CATCH_UP_LIMIT: Duration = Duration::from_secs(30);
+const PEER_GRACE: Duration = Duration::from_secs(2);
 
 pub struct Pending {
     pub entry: Entry,
@@ -29,7 +30,7 @@ struct Source {
 pub fn pending(home: &Home, config: &Config, own_id: &str, agent_name: &str) -> io::Result<Vec<Pending>> {
     let agent = config::agent(config, agent_name)?;
     let own_voice = format!("{agent_name} on {}", config.name);
-    if catching_up(home) {
+    if held(home) {
         return Ok(Vec::new());
     }
     let facts = Facts::load(home, own_id);
@@ -79,12 +80,17 @@ fn sources(home: &Home, config: &Config, own_id: &str) -> Vec<Source> {
     std::iter::once(own).chain(paired).collect()
 }
 
-fn catching_up(home: &Home) -> bool {
+pub fn held(home: &Home) -> bool {
+    if younger_than(&home.peers_awaited(), PEER_GRACE) {
+        return true;
+    }
     let Ok(markers) = fs::read_dir(home.catching_up_folder()) else { return false };
-    markers.flatten().any(|marker| {
-        let age = marker.metadata().and_then(|meta| meta.modified()).ok().and_then(|modified| modified.elapsed().ok());
-        age.is_some_and(|age| age < CATCH_UP_LIMIT)
-    })
+    markers.flatten().any(|marker| younger_than(&marker.path(), CATCH_UP_LIMIT))
+}
+
+fn younger_than(marker: &Path, limit: Duration) -> bool {
+    let age = fs::metadata(marker).and_then(|meta| meta.modified()).ok().and_then(|modified| modified.elapsed().ok());
+    age.is_some_and(|age| age < limit)
 }
 
 fn bookmark(home: &Home, agent_name: &str, source: &str) -> u64 {

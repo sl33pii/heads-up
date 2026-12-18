@@ -93,6 +93,8 @@ Each side sends one `hello` first, before it reads one. `have` is the highest `s
 
 When the peer's `last` is above what the receiver holds, the receiver writes the marker `catching-up/ID` in its home. It deletes the marker and prints `caught-up` once it has stored `seq` `last`, or when the link ends. While any marker younger than 30 s exists, the inbox hands nothing to agents, so an agent never gets a fact from the middle of a catch-up that a later entry replaces. A node deletes all markers when it starts.
 
+That holds for one peer at a time. With several, one may be caught up while another, which has a newer value, has not said `hello` yet. So a node also writes `peers-awaited` when it starts and when it gets a first link after having none, and removes it once every approved peer is linked and caught up. While that file is younger than 2 s, the inbox hands nothing to agents.
+
 After the hello, the node registers the link, prints a `connected` event, and runs two threads, one that sends and one that receives.
 
 ### entry
