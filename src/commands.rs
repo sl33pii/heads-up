@@ -90,6 +90,7 @@ fn deliver(home: &Home, name: &str, agent: &Agent, item: &Pending) -> bool {
 }
 
 fn mark(home: &Home, name: &str, item: &Pending) -> bool {
+    let Ok(_turn) = inbox::take_turn(home, name) else { return false };
     inbox::mark_delivered(home, name, std::slice::from_ref(&item.entry), "command").is_ok()
 }
 

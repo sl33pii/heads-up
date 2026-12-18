@@ -67,7 +67,9 @@ pub fn mark_delivered(home: &Home, agent_name: &str, entries: &[Entry], method: 
     for (source, seq) in newest {
         let path = home.bookmark(agent_name, source);
         fs::create_dir_all(path.parent().unwrap())?;
-        fs::write(path, seq.to_string())?;
+        let unfinished = path.with_extension("new");
+        fs::write(&unfinished, seq.to_string())?;
+        fs::rename(unfinished, path)?;
     }
     let mut record = OpenOptions::new().create(true).append(true).open(home.deliveries())?;
     let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
