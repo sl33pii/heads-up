@@ -99,6 +99,10 @@ config = json.load(open(config_path))
 assert config["shared_topics"] == ["deploy"], config
 assert config["name"] == "server" and config["rules"] == {"default": "server"} and config["added_later"] == {"kept": True}, config
 assert config["agents"] == {"coder": {"topics": ["deploy"], "allowed_commands": [["git", "status"]]}}, config
+heads_up(server_home, "share", "*")
+narrowed = heads_up(server_home, "unshare", "deploy", check=False)
+assert narrowed.returncode != 0 and "still shares every topic" in narrowed.stderr, narrowed
+heads_up(server_home, "unshare", "*")
 for topic in ["two words", "", "tab\tbed"]:
     refused = heads_up(server_home, "share", topic, check=False)
     assert refused.returncode != 0 and "one word" in refused.stderr, refused
@@ -109,6 +113,8 @@ for command in ["heads-up revoke laptop", f"heads-up revoke {laptop_id}", "heads
                 f"heads-up --home {server_home} share secrets", "heads-up publish --agent coder --topic deploy x; heads-up share secrets"]:
     assert heads_up(server_home, "allowed", "coder", stdin=command, check=False).returncode == 1, command
 
+itself = heads_up(server_home, "approve", server_id, "me", check=False)
+assert itself.returncode != 0 and "this machine" in itself.stderr, itself
 heads_up(laptop_home, "approve", server_id, "server")
 heads_up(server_home, "approve", laptop_id, "laptop")
 
@@ -198,8 +204,13 @@ try:
     assert "A note" in pending and "6543" in pending and "after the revoke" in pending and "5432" not in pending, pending
 
     server.stop()
+    heads_up(server_home, "publish", "--agent", "ops", "--topic", "deploy", "--key", "color", "red")
+    item = {"stated_at": "2026-12-17T10:00:00Z", "by": "ops on laptop", "topic": "deploy", "kind": "fact", "key": "color", "text": "blue"}
+    with open(copy, "a") as f:
+        f.write(json.dumps({"from": laptop_id, "seq": 4, "item": item}) + "\n")
+    heads_up(server_home, "pick", "color", f"{laptop_id[:8]}:4")
     revoked = output(server_home, "revoke", laptop_id)
-    assert revoked == f"revoked laptop {laptop_id}\n" and not os.path.exists(copy), revoked
+    assert revoked == f"revoked laptop {laptop_id}\nstill current here, taken from laptop: color = blue\n" and not os.path.exists(copy), revoked
 finally:
     for process in processes:
         try:

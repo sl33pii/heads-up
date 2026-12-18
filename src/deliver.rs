@@ -239,7 +239,7 @@ fn compose(home: &Home, config: &Config, agent: &str, settings: &config::Agent, 
     if fitting == 0 {
         let block = blocks.first()?;
         let reference = block.entry.reference();
-        let note = |cut: usize| format!("\n[{cut} characters cut; run `heads-up show {reference}` to see the item whole]");
+        let note = |cut: usize| format!("\n[{cut} characters cut; `heads-up show {reference}` prints the whole item, and needs the owner in this turn]");
         let whole = length(&block.body);
         let overhead = length(HEADER) + 1 + length(&render(settings, block, "")) + length(&note(whole)) + length(&how_to_answer);
         let kept = cut_to(&block.body, settings.max_chars.saturating_sub(overhead).max(MIN_TEXT_KEPT));
@@ -274,7 +274,7 @@ fn render(settings: &config::Agent, block: &Block, text: &str) -> String {
         }
     };
     if block.left_out {
-        shown.push_str(&format!("\n[heads-up show {} for the rest]", block.entry.reference()));
+        shown.push_str(&format!("\n[the rest: `heads-up show {}`, which needs the owner in this turn]", block.entry.reference()));
     }
     shown
 }
@@ -454,7 +454,7 @@ fn item_heading(entry: &Entry, source: &str) -> String {
 const INDENT: &str = "  ";
 const LINE_BREAKS: [char; 7] = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
 
-fn one_line(text: &str) -> String {
+pub fn one_line(text: &str) -> String {
     text.chars().map(|c| if c.is_control() || LINE_BREAKS.contains(&c) { ' ' } else { c }).collect()
 }
 

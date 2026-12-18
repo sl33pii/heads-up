@@ -3,6 +3,7 @@ use std::io;
 
 use serde_json::{Value, json};
 
+use crate::config;
 use crate::home::Home;
 
 pub fn share(home: &Home, topic: &str) -> io::Result<()> {
@@ -14,6 +15,9 @@ pub fn share(home: &Home, topic: &str) -> io::Result<()> {
 }
 
 pub fn unshare(home: &Home, topic: &str) -> io::Result<()> {
+    if topic != "*" && config::load(home)?.shared_topics.iter().any(|shared| shared == "*") {
+        return Err(io::Error::other(format!("this machine still shares every topic, {topic} included: unshare \"*\" first, then share the topics you want")));
+    }
     edit(home, topic, |topics| topics.retain(|shared| shared != topic))
 }
 

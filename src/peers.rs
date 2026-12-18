@@ -1,6 +1,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 
+use crate::facts::Facts;
 use crate::home::Home;
 use crate::identity;
 
@@ -48,6 +49,9 @@ pub fn approve(home: &Home, id: &str, name: Option<&str>) -> io::Result<()> {
     if let Some(name) = name.filter(|name| name.is_empty() || name.contains(char::is_whitespace)) {
         return Err(io::Error::other(format!("a machine name is one word: {name:?}")));
     }
+    if id == identity::load_or_create(&home.identity()).id {
+        return Err(io::Error::other("that is this machine's own id: give the other machine's"));
+    }
     if is_approved(home, &id) {
         return Ok(());
     }
@@ -56,21 +60,32 @@ pub fn approve(home: &Home, id: &str, name: Option<&str>) -> io::Result<()> {
     writeln!(file, "{id} {}", name.unwrap_or(&short(&id)))
 }
 
-pub fn revoke(home: &Home, id_or_name: &str) -> io::Result<Peer> {
+pub fn find(home: &Home, id_or_name: &str) -> io::Result<Peer> {
     let wanted = id_or_name.trim();
     let mut matching = approved(home).into_iter().filter(|peer| peer.id == wanted.to_lowercase() || peer.name == wanted);
-    let peer = match (matching.next(), matching.next()) {
-        (Some(peer), None) => peer,
-        (None, _) => return Err(io::Error::other(format!("no paired machine called {wanted:?}"))),
-        (Some(_), Some(_)) => return Err(io::Error::other(format!("{wanted:?} names more than one paired machine: give the whole device id"))),
-    };
+    match (matching.next(), matching.next()) {
+        (Some(peer), None) => Ok(peer),
+        (None, _) => Err(io::Error::other(format!("no paired machine called {wanted:?}"))),
+        (Some(_), Some(_)) => Err(io::Error::other(format!("{wanted:?} names more than one paired machine: give the whole device id"))),
+    }
+}
+
+pub struct Revoked {
+    pub peer: Peer,
+    pub still_current: Vec<(String, String)>,
+}
+
+pub fn revoke(home: &Home, id_or_name: &str) -> io::Result<Revoked> {
+    let peer = find(home, id_or_name)?;
+    let own_id = identity::load_or_create(&home.identity()).id;
+    let still_current = Facts::load(home, &own_id).taken_from(&own_id, &peer.id);
     let text = fs::read_to_string(home.approved())?;
     let kept: String = text.lines().filter(|line| line.split_whitespace().next() != Some(&peer.id)).map(|line| format!("{line}\n")).collect();
     let unfinished = home.approved().with_extension("new");
     fs::write(&unfinished, kept)?;
     fs::rename(unfinished, home.approved())?;
     forget(home, &peer.id)?;
-    Ok(peer)
+    Ok(Revoked { peer, still_current })
 }
 
 fn forget(home: &Home, id: &str) -> io::Result<()> {

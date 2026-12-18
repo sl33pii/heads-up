@@ -8,6 +8,9 @@ fail() {
     exit 1
 }
 
+[ "$heads_up_home" = "$HOME/.heads-up" ] ||
+    fail "HEADS_UP_HOME is set, but the service and the agents would not see it. These scripts only set up ~/.heads-up."
+
 say() {
     echo "  $*"
 }

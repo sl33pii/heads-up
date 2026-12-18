@@ -88,8 +88,11 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["approve", device] => peers::approve(&home, device, None)?,
         ["approve", device, name] => peers::approve(&home, device, Some(name))?,
         ["revoke", who] => {
-            let peer = peers::revoke(&home, who)?;
-            println!("revoked {} {}", peer.name, peer.id);
+            let revoked = peers::revoke(&home, who)?;
+            println!("revoked {} {}", revoked.peer.name, revoked.peer.id);
+            for (key, value) in revoked.still_current {
+                println!("still current here, taken from {}: {} = {}", revoked.peer.name, deliver::one_line(&key), deliver::one_line(&value));
+            }
         }
         ["share", topic] => topics::share(&home, topic)?,
         ["unshare", topic] => topics::unshare(&home, topic)?,

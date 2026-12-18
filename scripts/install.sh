@@ -55,6 +55,7 @@ Description=heads-up node
 After=network-online.target
 
 [Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=$heads_up run
 Restart=on-failure
 

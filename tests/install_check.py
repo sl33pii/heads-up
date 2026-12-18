@@ -126,6 +126,7 @@ assert not os.path.exists(f"{HOME}/.claude") and not os.path.exists(f"{HOME}/.he
 out = run("scripts/install.sh", "--name", "laptop", "--service")
 unit = open(f"{HOME}/.config/systemd/user/heads-up.service").read()
 assert f"ExecStart={HEADS_UP} run\n" in unit, unit
+assert "Environment=PATH=%h/.local/bin:" in unit, unit
 assert load(".heads-up/config.json")["name"] == "laptop"
 own_id = sp.run([HEADS_UP, "id"], env=ENV, capture_output=True, text=True, check=True).stdout.strip()
 for expected in (f"heads-up approve {own_id} laptop", "shared_topics", "--add-port=21500/udp --add-port=21501/tcp", "claude-code/install.sh"):
@@ -142,6 +143,22 @@ with open(HEADS_UP, "ab") as f:
 out = run("scripts/install.sh")
 assert "restarted heads-up.service" in out, out
 assert [c["args"] for c in calls()] == [["--user", "try-restart", "heads-up.service"]]
+
+for script in ("scripts/install.sh", "adapters/claude-code/install.sh", "adapters/hermes/install.sh"):
+    ENV["HEADS_UP_HOME"] = f"{WORK}/elsewhere"
+    out = run(script, ok=False)
+    del ENV["HEADS_UP_HOME"]
+    assert "HEADS_UP_HOME" in out and not os.path.exists(f"{WORK}/elsewhere"), out
+calls()
+
+with open(HEADS_UP, "rb") as f:
+    current = f.read()
+with open(HEADS_UP, "w") as f:
+    f.write('#!/bin/sh\necho "  hermes-hook AGENT         print items" >&2\nexit 2\n')
+out = run("adapters/hermes/install.sh", ok=False)
+assert "run scripts/install.sh first" in out and not os.path.exists(f"{HOME}/.hermes/plugins"), out
+with open(HEADS_UP, "wb") as f:
+    f.write(current)
 
 config = load(".heads-up/config.json")
 config["shared_topics"] = ["deploy"]

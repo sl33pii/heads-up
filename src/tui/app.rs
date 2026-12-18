@@ -304,8 +304,15 @@ impl App {
                 self.report(result, || format!("stopped sharing {topic}"))
             }
             Dialog::ConfirmRevoke { id, name } => {
-                let result = peers::revoke(&self.home, id).map(drop);
-                self.report(result, || format!("revoked {name}: everything it sent is deleted here"))
+                let mut still_current = Vec::new();
+                let result = peers::revoke(&self.home, id).map(|revoked| still_current = revoked.still_current);
+                self.report(result, || match still_current.as_slice() {
+                    [] => format!("revoked {name}: everything it sent is deleted here"),
+                    kept => {
+                        let keys: Vec<&str> = kept.iter().map(|(key, _)| key.as_str()).collect();
+                        format!("revoked {name}. Still current here, taken from it: {}", keys.join(", "))
+                    }
+                })
             }
         }
     }

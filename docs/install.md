@@ -86,7 +86,7 @@ On `server`:
     heads-up: a topic is one word: "two words"
     $ heads-up unshare deploy
 
-`share` and `unshare` change only `shared_topics` in `config.json` and keep every other field, though they may write the fields in another order. Running one twice changes nothing more. You can also edit the file. In a turn that a paired machine's items started, the agent cannot run either command (see the [threat model](threat-model.md)).
+`share` and `unshare` change only `shared_topics` in `config.json` and keep every other field, though they may write the fields in another order. Running one twice changes nothing more. While `"*"` is shared, `unshare` of any other topic fails, because that topic would still be shared. You can also edit the file. In a turn that a paired machine's items started, the agent cannot run either command (see the [threat model](threat-model.md)).
 
 The folder is readable only by you: other users on the machine can neither read items nor publish. `identity` holds your private key and your public key, 32 bytes each. Keep it private and never copy it. The device id is the public key in hex. `init` on a home that already has a config changes nothing.
 
@@ -113,7 +113,7 @@ To stop exchanging items with a paired machine, revoke it, by its name or its wh
     server$ heads-up revoke laptop
     revoked laptop 3fb2b57f…
 
-`revoke` removes the machine from `approved` and deletes everything it sent: the copy of its log in `peers/`, every agent's bookmark for it, and its `catching-up` and `blocked` marks. Its items are no longer delivered and no longer count as current facts, so a value that one of its items replaced is current again. A running node drops the link within a second and stores nothing more from that machine. You do not restart the node.
+`revoke` removes the machine from `approved` and deletes everything it sent: the copy of its log in `peers/`, every agent's bookmark for it, and its `catching-up` and `blocked` marks. Its items are no longer delivered and no longer count as current facts, so a value that one of its items replaced is current again. One case stays: when you or a standing rule had decided a conflict in that machine's favour, the decision is your own item and keeps its value. `revoke` lists those, as `still current here, taken from laptop: KEY = VALUE`; publish a new value with `--key KEY` if you do not trust it. A running node drops the link within a second and stores nothing more from that machine. You do not restart the node.
 
 The other machine keeps what you sent it until its owner revokes you too. If you approve the machine again, your node fetches its whole log from the start.
 
@@ -148,6 +148,7 @@ To keep the node running and start it again after a reboot, run it as a systemd 
     After=network-online.target
 
     [Service]
+    Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
     ExecStart=%h/.local/bin/heads-up run
     Restart=on-failure
 

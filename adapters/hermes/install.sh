@@ -99,6 +99,8 @@ if [ "$action" = uninstall ]; then
 fi
 
 need_setup
+"$heads_up" 2>&1 | grep -q 'hermes-hook AGENT \[MOMENT\]' ||
+    fail "$heads_up is older than this plugin; run scripts/install.sh first"
 add_agent "$agent"
 changed=no
 mkdir -p "$plugin_dir"

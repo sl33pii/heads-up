@@ -55,6 +55,17 @@ impl Facts {
             .collect()
     }
 
+    pub fn taken_from(&self, own_id: &str, peer: &str) -> Vec<(String, String)> {
+        let decided = self.entries.iter().filter(|entry| entry.from == own_id && entry.item.decision && !self.is_replaced(entry));
+        decided
+            .filter(|entry| {
+                let sides = entry.item.replaces.iter().filter(|side| side.from == peer);
+                sides.filter_map(|side| self.find(side)).any(|side| side.item.text == entry.item.text)
+            })
+            .filter_map(|entry| Some((entry.item.key.clone()?, entry.item.text.clone()?)))
+            .collect()
+    }
+
     pub fn replaces_for_new_fact(&self, own_id: &str, key: &str) -> Vec<Ref> {
         let sides = self.sides_of(key);
         let held = sides.len() > 1;
