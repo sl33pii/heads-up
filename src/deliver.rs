@@ -104,6 +104,11 @@ pub fn hook(home: &Home, agent: &str, event: &str) -> io::Result<()> {
             set_mark(&busy, true)?;
         }
         "PreToolUse" => return guard_tool(home, agent, &peer_turn, &fields),
+        "Interrupt" => {
+            fs::write(home.woken(agent), clock::now_utc())?;
+            return set_mark(&busy, false);
+        }
+        "StopFailure" => return set_mark(&busy, false),
         _ => {}
     }
     let _turn = inbox::take_turn(home, agent)?;

@@ -621,4 +621,26 @@ for seq in range(1, 11):
     given = [p.communicate(timeout=10)[0] for p in together]
     assert sum("context" in out for out in given) == 1, f"item {seq} was handed out {sum('context' in out for out in given)} times"
 
+with open(f"{ROOT}/adapters/claude-code/settings.json") as f:
+    hooks = json.load(f)["hooks"]
+waiters = {name: h for name, groups in hooks.items() for group in groups for h in group["hooks"] if h.get("asyncRewake")}
+assert set(waiters) == {"SessionStart", "UserPromptSubmit", "Stop"}, set(waiters)
+assert all(h.get("timeout", 600) >= 86400 for h in waiters.values()), "Claude Code cancels a waiter at its timeout, 600 s if none is set"
+assert {"Interrupt", "StopFailure"} <= set(hooks), "these turns end without a Stop"
+
+for name in ["Interrupt", "StopFailure"]:
+    home = make_home({"coder": {"min_wake_gap_secs": 1}})
+    event(home, "UserPromptSubmit", "s", prompt="fix the tests")
+    receive(home, entry(1, "while busy"))
+    w = sp.Popen([B, "--home", home, "wait", "coder"], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE, text=True)
+    w.stdin.write(json.dumps({"session_id": "s"}))
+    w.stdin.close()
+    time.sleep(.8)
+    assert w.poll() is None, "wait must not wake a busy session"
+    assert event(home, name, "s") == ""
+    began = time.time()
+    assert w.wait(timeout=5) == 2, f"a session whose turn ended by {name} must be woken again"
+    waited = time.time() - began
+    assert waited > .5 or name == "StopFailure", f"woken {waited:.2f} s after the owner interrupted"
+
 print("ALL PASS")
