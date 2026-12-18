@@ -4,6 +4,14 @@ Hands heads-up items to a Hermes Agent session, and makes turns that items start
 
 ## Install
 
+After `scripts/install.sh` (see `docs/install.md`), from the repository root:
+
+    adapters/hermes/install.sh --agent hermes
+
+It adds the agent to the heads-up config if it is missing, copies the plugin to `$HERMES_HOME/plugins/heads-up` and enables it, sets `HEADS_UP_BIN` and `HEADS_UP_AGENT` in `$HERMES_HOME/.env`, and registers the MCP server `heads_up`. A second run changes nothing, and `--uninstall` undoes it. Then run `hermes gateway stop`, because a running gateway keeps the old plugin. `docs/agents.md` has the details.
+
+By hand:
+
 1. Add an agent to `~/.heads-up/config.json`, for example `"agents": {"hermes": {}}`.
 2. Copy this folder to `$HERMES_HOME/plugins/heads-up`.
 3. Add `heads-up` to `plugins.enabled` in Hermes's config.

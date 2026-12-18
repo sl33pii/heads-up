@@ -2,6 +2,39 @@
 
 This page takes you from source code to a first item that goes from `laptop` to `server`. It works on Linux. Both machines must be on the same IPv4 network segment.
 
+## Install with the script
+
+You need a Rust toolchain and python3. On each machine, from the repository root, with the name the other machine will see:
+
+    scripts/install.sh --name laptop --service
+
+The script does what the sections below describe:
+
+1. It builds the binary with `cargo build --locked --release` and copies it to `~/.local/bin/heads-up`.
+2. With `--name`, it runs `heads-up init laptop`, unless this machine already has an identity.
+3. With `--service`, it writes a systemd user unit that runs `~/.local/bin/heads-up run`, and enables and starts it.
+
+Then it prints the device id and what is left for you, with the commands to run. This is its output on a new machine, with the id shortened and your home folder written as `~`:
+
+    This machine is laptop, device id 3fb2b57f…
+
+    Still to do:
+      Pair with the other machine. Compare device ids over a channel you trust, then approve on both sides:
+        here:              heads-up approve OTHER_ID OTHER_NAME
+        on the other one:  heads-up approve 3fb2b57f… laptop
+      Share a topic: in ~/.heads-up/config.json, set "shared_topics" to the topics this machine may publish, for example ["deploy"].
+      Let the other machine reach UDP 21500 and TCP 21501 here, for example with firewalld:
+        sudo firewall-cmd --permanent --add-port=21500/udp --add-port=21501/tcp
+        sudo firewall-cmd --reload
+      On a machine nobody logs in to, start the node at boot: loginctl enable-linger
+      Connect an agent: ~/heads-up/adapters/claude-code/install.sh --agent NAME, or ~/heads-up/adapters/hermes/install.sh
+
+A step that is done drops out of the list. If `~/.local/bin` is not on your `PATH`, the script prints the commands with the full path and says how to add it. Agents answer by running `heads-up publish` in their own shell, so the `PATH` matters to them too.
+
+Run the script again after you update the source. It replaces the binary and restarts the service only when they changed. A second run with nothing new changes nothing. It never changes an existing config, so `--name` does nothing on a machine that has one. Without `--service` it leaves systemd alone, and you run the node yourself with `heads-up run`. Without `--name` it only builds and installs.
+
+To connect an agent, see [agents](agents.md): Claude Code and Hermes Agent have an install script each.
+
 ## Build
 
 You need a Rust toolchain.
@@ -108,7 +141,7 @@ The ports are fixed. A machine can run one node, because two nodes would both bi
 
 `run` stays in the foreground and prints one JSON line per event on stdout. Errors go to stderr.
 
-To keep the node running and start it again after a reboot, run it as a systemd user service. Save this as `~/.config/systemd/user/heads-up.service`, with `ExecStart` pointing at your binary:
+To keep the node running and start it again after a reboot, run it as a systemd user service. `scripts/install.sh --service` does this. By hand, save this as `~/.config/systemd/user/heads-up.service`, with `ExecStart` pointing at your binary:
 
     [Unit]
     Description=heads-up node
@@ -260,6 +293,6 @@ It prints the two ids, the `seq` of the item, and the events of `server`. The en
 
 ## Not yet
 
-- No installer or release binary.
+- No release binary: the install script builds from source.
 - No pairing by code or QR: you compare ids by hand.
 - Nodes find each other by UDP broadcast on one network segment only. There is no discovery across routers.

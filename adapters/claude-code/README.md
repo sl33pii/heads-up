@@ -16,6 +16,14 @@ The marks are files such as `sessions/coder.SESSION.busy` in the heads-up home, 
 
 ## Install
 
+After `scripts/install.sh` (see `docs/install.md`), from the repository root:
+
+    adapters/claude-code/install.sh --agent coder
+
+It adds `coder` to the heads-up config if it is missing, and merges the hooks of `settings.json` into `~/.claude/settings.json` with the full path of `~/.local/bin/heads-up` in every command. It backs the file up first and keeps every hook and setting already there. A second run changes nothing. `--settings FILE` picks another settings file, and `--uninstall` removes the agent's heads-up hooks again. `docs/agents.md` has the details.
+
+By hand:
+
 1. Add the agent to `~/.heads-up/config.json`, for example `"agents": {"coder": {"topics": ["*"], "machines": ["server"], "max_chars": 4000}}`.
 2. Merge the `hooks` of `settings.json` into `~/.claude/settings.json` or the project's `.claude/settings.json`. Make sure `heads-up` is on the `PATH`.
 3. Start a session. Items published on `server` and synced to `laptop` reach it.

@@ -10,24 +10,19 @@ One item goes from `laptop` to the agent on `server`, and the answer comes back.
 
 ## Use it
 
-You need Linux, a Rust toolchain, and two machines on the same IPv4 network segment. Here they are called `laptop` and `server`. To try it on one computer, use [this recipe](docs/install.md#try-it-on-one-computer). [Install and pair two machines](docs/install.md) explains each step.
+You need Linux, a Rust toolchain, python3, and two machines on the same IPv4 network segment. Here they are called `laptop` and `server`. To try it on one computer, use [this recipe](docs/install.md#try-it-on-one-computer). [Install and pair two machines](docs/install.md) explains each step.
 
-1. Build and install, on both machines. `~/.local/bin` must be on your `PATH`.
+1. Install on both machines, from the repository root. The script builds the binary, copies it to `~/.local/bin`, creates the machine's identity, and runs the node as a systemd user service. It ends with the device id (64 hex digits) and the steps left to you, with their commands. `~/.local/bin` must be on your `PATH`; the script warns you if it is not.
 
-       cargo build --release
-       install -D -m 755 target/release/heads-up ~/.local/bin/heads-up
+       laptop$ scripts/install.sh --name laptop --service
+       server$ scripts/install.sh --name server --service
 
-2. Create an identity on each machine. `init` prints the device id, 64 hex digits.
-
-       laptop$ heads-up init laptop
-       server$ heads-up init server
-
-3. Approve each other. Compare the ids over a channel you trust, then give each machine the other's id. One side alone is not enough.
+2. Approve each other. Compare the ids over a channel you trust, then give each machine the other's id. One side alone is not enough.
 
        laptop$ heads-up approve SERVER_ID server
        server$ heads-up approve LAPTOP_ID laptop
 
-4. Share a topic on both machines. A new machine shares nothing.
+3. Share a topic on both machines. A new machine shares nothing.
 
        heads-up share deploy
 
@@ -39,22 +34,26 @@ You need Linux, a Rust toolchain, and two machines on the same IPv4 network segm
 
        {"name":"server","shared_topics":["deploy"],"agents":{"coder":{"machines":["laptop"]}}}
 
-5. Run the node on both machines, and leave it running. It needs UDP port 21500 and TCP port 21501 [open in the firewall](docs/install.md#open-the-ports). It prints one JSON line per event.
+4. Open UDP port 21500 and TCP port 21501 [in the firewall](docs/install.md#open-the-ports) on both machines. The service runs the node; without `--service`, run it yourself and leave it running. It prints one JSON line per event.
 
        heads-up run
 
    From another terminal, `heads-up status` prints the paired machines and their state, the shared topics, and how many items wait for each agent.
 
-6. Publish an item on `laptop`. It prints the `seq` of the item, and the node sends it at once.
+5. Publish an item on `laptop`. It prints the `seq` of the item, and the node sends it at once.
 
        laptop$ heads-up publish --agent coder --topic deploy "The staging database moved to port 5433."
        1
 
-7. Connect the agent on `server`. For Claude Code, merge the hooks in [adapters/claude-code/settings.json](adapters/claude-code/settings.json) into your settings. [Connect an agent](docs/agents.md) covers Hermes Agent, MCP clients and any other program. To see what waits for the agent without delivering it:
+6. Connect the agent on `server`. For Claude Code, this adds the hooks to `~/.claude/settings.json` and keeps everything already there; `--uninstall` takes them out again. For Hermes Agent, run `adapters/hermes/install.sh`. [Connect an agent](docs/agents.md) also covers MCP clients and any other program.
+
+       server$ adapters/claude-code/install.sh --agent coder
+
+   To see what waits for the agent without delivering it:
 
        server$ heads-up pending coder
 
-8. Open the terminal view on either machine. `q` quits.
+7. Open the terminal view on either machine. `q` quits.
 
        heads-up tui
 

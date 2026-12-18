@@ -75,7 +75,17 @@ Claude Code runs hooks, which are commands. A few hooks give a session its items
 - `SessionStart` runs `heads-up hook coder SessionStart`, which marks the session idle and prints nothing. When Claude Code compacts a session it runs this hook again, and then the marks stay as they are.
 - `PreToolUse` runs `heads-up hook coder PreToolUse`, the guard. A peer wrote the text of an item, so any turn that carries one is guarded: a turn the waiter started, one the `Stop` hook continued, one that got items added to your prompt or after a tool call, and one in which the agent called `check_messages` (registered as `heads_up`). The mark is `sessions/coder.SESSION.peer-turn`, one per session, and in a marked turn the guard prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask",...}}` for every tool call except the tools in `HEADS_UP_FREE_TOOLS`, `Read`, `Grep` and `Glob` on a path your agent's `allowed_paths` covers (no path means the session's working folder), a command its `allowed_commands` lists, and a plain `heads-up publish` command: one program, with no `;`, `|`, `&`, redirections, globs or `$(…)` outside single quotes. Claude Code then asks you. A prompt you type with no items to add clears the mark of that session.
 
-To set it up:
+To set it up, run `scripts/install.sh` first (see [install](install.md)), then:
+
+    adapters/claude-code/install.sh --agent coder
+
+It adds the agent to the config with `{}` (every topic from every machine) if the config has no agent by that name, and leaves every other field of the config alone. It copies the hooks of `adapters/claude-code/settings.json` into `~/.claude/settings.json`, with `coder` replaced by the agent's name and `heads-up` by the full path of `~/.local/bin/heads-up`, so the hooks run whatever `PATH` Claude Code has. Every hook and setting already in the file stays. Before it changes the file it copies it to `settings.json.DATE-TIME.bak` next to it. `--settings FILE` writes to another file instead, such as a project's `.claude/settings.json`. Hooks apply to sessions started after the change.
+
+A second run changes nothing. After you update heads-up, a run replaces the agent's heads-up hooks with the current ones, including heads-up hooks you added by hand for that agent. `--uninstall` takes out every heads-up hook of the agent and nothing else. It leaves the agent in the heads-up config.
+
+The agent answers with `heads-up publish` in its own shell, so `heads-up` must be on that shell's `PATH` too. The script warns you when `~/.local/bin` is not on the `PATH` it runs with.
+
+By hand, the same steps are:
 
 1. Add the agent to `~/.heads-up/config.json`, for example the `coder` entry above.
 2. Merge the `hooks` of `adapters/claude-code/settings.json` into `~/.claude/settings.json` or the project's `.claude/settings.json`. Put `heads-up` on the `PATH` of the session.
@@ -102,7 +112,22 @@ The agent answers with the shell.
 
 ## Hermes Agent
 
-Files: `adapters/hermes/` (`plugin.yaml`, `__init__.py`, README).
+Files: `adapters/hermes/` (`plugin.yaml`, `__init__.py`, `install.sh`, README).
+
+To set it up, run `scripts/install.sh` first (see [install](install.md)), then:
+
+    adapters/hermes/install.sh --agent hermes
+
+It needs `hermes` on the `PATH`, and uses `$HERMES_HOME`, `~/.hermes` by default. It does these steps:
+
+1. Adds the agent to the heads-up config with `{}` if the config has no agent by that name.
+2. Copies `plugin.yaml` and `__init__.py` to `$HERMES_HOME/plugins/heads-up`, and runs `hermes plugins enable heads-up`.
+3. Sets `HEADS_UP_BIN` to the full path of `~/.local/bin/heads-up` and `HEADS_UP_AGENT` to the agent's name in `$HERMES_HOME/.env`, which Hermes loads into its environment. Other lines of that file stay as they are.
+4. Registers the MCP server: `hermes mcp add heads_up --command ~/.local/bin/heads-up --args mcp hermes`, with the full path, and answers yes when Hermes asks whether to enable all its tools.
+
+A second run changes nothing. When the plugin or `.env` changed, it tells you to run `hermes gateway stop`, because a running gateway keeps the plugin it loaded. Open sessions keep it too, so start new ones. `--uninstall` removes the MCP server, disables the plugin and deletes its folder, and takes the two lines out of `.env`. It leaves the agent in the heads-up config. Waking an idle session (`HEADS_UP_WAKE=inject`, below) is not set up by the script.
+
+By hand, the same steps are:
 
 1. Add an agent to the config, for example `"agents": {"hermes": {}}`.
 2. Copy `adapters/hermes` to `$HERMES_HOME/plugins/heads-up`.
