@@ -128,4 +128,22 @@ assert hu("conflicts").count("fan:") == 1, "a rule does not decide a topic this 
 assert "could not publish" not in node_errors, node_errors
 assert "does not share the topic" in fails("pick", "fan", "--text", "the fan runs at 50 percent")
 
+config(shared_topics=["*"])
+node = sp.Popen([B, "--home", HOME, "run"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+try:
+    time.sleep(0.5)
+    open(f"{HOME}/catching-up/{LAPTOP}", "w").write("99")
+    say("valve", "the valve opens at 3 bar")
+    peer_says(8, "valve", "the valve opens at 4 bar")
+    time.sleep(1.5)
+    assert "valve:" in hu("conflicts"), "a rule decided on half of what the peer had to say"
+    os.remove(f"{HOME}/catching-up/{LAPTOP}")
+    deadline = time.time() + 5
+    while time.time() < deadline and "valve:" in hu("conflicts"):
+        time.sleep(0.1)
+    assert "valve:" not in hu("conflicts"), "the rule did not decide once the catch-up ended"
+finally:
+    node.terminate()
+    node.wait()
+
 print("facts: ok")

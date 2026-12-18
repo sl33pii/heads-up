@@ -59,6 +59,7 @@ pub fn start(home: &Home, own_id: &str) {
         loop {
             if let Ok(config) = config::load(&home)
                 && !config.rules.is_empty()
+                && !inbox::still_receiving(&home)
                 && changes.worth_a_look()
                 && let Some(item) = rule_decision(&home, &config, &own_id)
                 && let Err(error) = publish::publish(&home, &own_id, item)

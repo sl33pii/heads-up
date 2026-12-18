@@ -35,7 +35,7 @@ A receiver reads packets of up to 512 bytes, ignores a packet that is not JSON, 
 
 ## Who dials
 
-The device with the lower id, comparing the hex strings, dials. The other side only listens. One exception: when a node hears a known peer announce a new address or a new `started`, it shuts its old link to that peer and dials the new address itself.
+The device with the lower id, comparing the hex strings, dials. The other side only listens. One exception: when a node hears a known peer announce a new address or a new `started`, it dials that address itself. Anyone on the LAN can send an announcement, so the old link stays until a handshake at the new address proves the peer's id, or until the link dies by itself.
 
 A node dials only ids in its own `approved` file. When a connection ends, the next announcement, at most a second later, starts another dial. A dial gives up after 2 seconds if TCP does not connect.
 

@@ -110,11 +110,6 @@ impl Node {
             self.emit(json!({"event": "discovered", "peer": peer, "addr": address.to_string()}));
         }
         let changed = before.is_some() && is_news;
-        if changed {
-            if let Some(stale) = self.links.lock().unwrap().get(&peer) {
-                let _ = stale.stream.shutdown(Shutdown::Both);
-            }
-        }
         self.dial_if_needed(peer, (address, started), changed);
         is_news
     }
@@ -136,7 +131,8 @@ impl Node {
                 match TcpStream::connect_timeout(&announced.0, CONNECT_TIMEOUT) {
                     Ok(stream) => node.serve(stream, Some(&peer)),
                     Err(error) => {
-                        if node.unreachable.lock().unwrap().insert(peer.clone()) {
+                        let linked = node.links.lock().unwrap().contains_key(&peer);
+                        if !linked && node.unreachable.lock().unwrap().insert(peer.clone()) {
                             node.emit(json!({"event": "unreachable", "peer": peer, "addr": announced.0.to_string(), "error": error.to_string()}));
                         }
                     }

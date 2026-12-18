@@ -179,6 +179,20 @@ try:
     assert second.returncode != 0 and "another node is already running" in second.stderr, second
 
     mark = len(laptop.events)
+    forged = (f"import socket, time\n"
+              f"s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+              f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)\n"
+              f"for started in range(5):\n"
+              f"    s.sendto(('{{\"heads-up\":0,\"device\":\"{server_id}\",\"port\":21599,\"started\":%d}}' % started).encode(), ('10.9.0.255', 21500))\n"
+              f"    time.sleep(0.2)\n")
+    sp.run(["ip", "netns", "exec", "server", sys.executable, "-c", forged], check=True)
+    time.sleep(1.5)
+    after = [e for e in laptop.events[mark:] if e.get("peer") == server_id]
+    assert not [e for e in after if e["event"] in ("disconnected", "connected", "unreachable")], f"an unproven announcement disturbed the link: {after}"
+    with open(f"{laptop_home}/status.json") as status:
+        assert json.load(status)["devices"][server_id]["state"] == "connected"
+
+    mark = len(laptop.events)
     junk = "../not a device id"
     shout = (f"import socket\n"
              f"s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"

@@ -89,6 +89,10 @@ pub fn held(home: &Home) -> bool {
     markers.flatten().any(|marker| younger_than(&marker.path(), CATCH_UP_LIMIT))
 }
 
+pub fn still_receiving(home: &Home) -> bool {
+    held(home) || fs::read_dir(home.catching_up_folder()).is_ok_and(|markers| markers.count() > 0)
+}
+
 fn younger_than(marker: &Path, limit: Duration) -> bool {
     let age = fs::metadata(marker).and_then(|meta| meta.modified()).ok().and_then(|modified| modified.elapsed().ok());
     age.is_some_and(|age| age < limit)
