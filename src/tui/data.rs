@@ -8,6 +8,7 @@ use crate::config;
 use crate::facts::Facts;
 use crate::home::Home;
 use crate::identity;
+use crate::inbox;
 use crate::item::Entry;
 use crate::log;
 use crate::peers;
@@ -74,6 +75,7 @@ pub struct AgentRow {
     pub name: String,
     pub allowed_paths: Vec<String>,
     pub allowed_commands: Vec<String>,
+    pub waiting: usize,
 }
 
 pub fn load(home: &Home) -> io::Result<Snapshot> {
@@ -152,6 +154,7 @@ pub fn load(home: &Home) -> io::Result<Snapshot> {
             name: name.clone(),
             allowed_paths: agent.allowed_paths.clone(),
             allowed_commands: agent.allowed_commands.iter().map(|command| command.join(" ")).collect(),
+            waiting: inbox::pending(home, &config, &own_id, name).map_or(0, |found| found.len()),
         })
         .collect();
 
@@ -173,4 +176,14 @@ fn node_state(home: &Home, status: &Value) -> NodeState {
 
 pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
+}
+
+pub fn span(since_ms: u64, now_ms: u64) -> String {
+    let seconds = now_ms.saturating_sub(since_ms) / 1000;
+    match seconds {
+        0..60 => format!("{seconds}s"),
+        60..3600 => format!("{}m", seconds / 60),
+        3600..86400 => format!("{}h", seconds / 3600),
+        _ => format!("{}d", seconds / 86400),
+    }
 }

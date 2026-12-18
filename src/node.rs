@@ -172,6 +172,7 @@ impl Node {
         }
 
         let copy = self.home.copy_of(&peer);
+        self.have.lock().unwrap().remove(&peer);
         let own_last = log::last_seq(&self.home.own_log());
         writer.send(&framed(HELLO, json!({"have": self.last_seq(&peer, &copy), "last": own_last}).to_string().as_bytes()))?;
         let hello: Value = match reader.receive()?.split_first() {
@@ -190,9 +191,9 @@ impl Node {
 
         let stop = Arc::new(AtomicBool::new(false));
         let sender = {
-            let (stop, own_log, stream) = (stop.clone(), self.home.own_log(), stream.try_clone()?);
+            let (stop, home, peer, stream) = (stop.clone(), self.home.clone(), peer.clone(), stream.try_clone()?);
             thread::spawn(move || {
-                let _ = send_new_entries(writer, own_log, wanted_after, &stop);
+                let _ = send_new_entries(writer, home.own_log(), wanted_after, || !stop.load(Ordering::Relaxed) && peers::is_approved(&home, &peer));
                 let _ = stream.shutdown(Shutdown::Both);
             })
         };
@@ -283,6 +284,9 @@ impl Node {
         }
 
         let mut have = self.have.lock().unwrap();
+        if !peers::is_approved(&self.home, peer) {
+            return Err("the peer is no longer approved".into());
+        }
         let last = *have.entry(peer.to_string()).or_insert_with(|| load_copy(copy));
         if entry.seq <= last {
             let stored = log::lines(copy).into_iter().nth(entry.seq as usize - 1);
@@ -319,10 +323,10 @@ fn load_copy(copy: &Path) -> u64 {
     log::last_seq(copy)
 }
 
-fn send_new_entries(mut writer: Writer, own_log: PathBuf, after: u64, stop: &AtomicBool) -> Result<()> {
+fn send_new_entries(mut writer: Writer, own_log: PathBuf, after: u64, wanted: impl Fn() -> bool) -> Result<()> {
     let mut tail = log::Tail::new(own_log);
     let mut last_sent = Instant::now();
-    while !stop.load(Ordering::Relaxed) {
+    while wanted() {
         let lines: Vec<String> = tail
             .next_lines()
             .into_iter()

@@ -54,6 +54,8 @@ An announcement says only where a device might be. It adds no trust. When a node
 
 `Node::connect` then asks `peers::is_approved`. If the other id is not in your `approved` file, it prints a `refused` event and hangs up. That is why both sides must approve: each side checks the other.
 
+The check also runs while the link is up. The thread that sends your entries looks at `approved` every 50 ms, and `Node::store` looks again before it appends an entry. So when you run `heads-up revoke`, the link drops within a second and nothing more from that machine is stored. `peers::revoke` removes the line from `approved` and then deletes the copy of that machine's log, every agent's bookmark for it, and its `catching-up` and `blocked` marks. The inbox, the current facts and the terminal view read only approved machines' copies, so a value that one of its items replaced is current again. `peers::approve` deletes the same files before it adds a machine, and each new link reads the last `seq` from the copy again, so a machine approved a second time is caught up from its first entry.
+
 ## 6. Catching up by seq
 
 Each side sends `hello` with `{"have": N}`, the last `seq` it holds from the other machine's log. That is the highest `seq` in `peers/OTHERID.jsonl`, or 0. Each side then sends every entry of its own log after the other's `N`, then new entries as they appear. A machine that was off gets what it missed this way, and a machine that has everything gets nothing twice.
@@ -152,7 +154,7 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 |---|---|
 | `identity` | Private and public key, 64 bytes, mode 0600. |
 | `config.json` | Your machine's name, the topics it shares, its agents and its rules. |
-| `approved` | One `ID NAME` line per approved device. |
+| `approved` | One `ID NAME` line per approved device. `approve` adds a line and `revoke` removes it. |
 | `log.jsonl` | Your own entries. |
 | `peers/ID.jsonl` | The copy of one peer's log. |
 | `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |

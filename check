@@ -7,6 +7,7 @@ cargo test --locked
 python3 tests/deliver_check.py
 python3 tests/commands_check.py
 python3 tests/node_check.py
+python3 tests/owner_check.py
 python3 tests/facts_check.py
 python3 tests/three_check.py
 python3 tests/docs_check.py

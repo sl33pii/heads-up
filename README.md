@@ -27,7 +27,11 @@ You need Linux, a Rust toolchain, and two machines on the same IPv4 network segm
        laptop$ heads-up approve SERVER_ID server
        server$ heads-up approve LAPTOP_ID laptop
 
-4. Share a topic, and name the agent that receives items. A new machine shares nothing. Edit `~/.heads-up/config.json` on `laptop`:
+4. Share a topic on both machines. A new machine shares nothing.
+
+       heads-up share deploy
+
+   Then name the agent that receives items. Edit `~/.heads-up/config.json` on `laptop`:
 
        {"name":"laptop","shared_topics":["deploy"],"agents":{"coder":{}}}
 
@@ -38,6 +42,8 @@ You need Linux, a Rust toolchain, and two machines on the same IPv4 network segm
 5. Run the node on both machines, and leave it running. It needs UDP port 21500 and TCP port 21501 [open in the firewall](docs/install.md#open-the-ports). It prints one JSON line per event.
 
        heads-up run
+
+   From another terminal, `heads-up status` prints the paired machines and their state, the shared topics, and how many items wait for each agent.
 
 6. Publish an item on `laptop`. It prints the `seq` of the item, and the node sends it at once.
 
@@ -52,7 +58,7 @@ You need Linux, a Rust toolchain, and two machines on the same IPv4 network segm
 
        heads-up tui
 
-   Screen 1 shows the paired machines and their state, and the devices seen on the network that you have not approved. `a` approves one.
+   Screen 1 shows the paired machines and their state, and the devices seen on the network that you have not approved. `a` approves one, and `x` revokes a paired machine, as `heads-up revoke NAME` does.
 
    ![heads-up tui on server, screen 1 Machines. Paired machines: laptop, connected, at 10.9.0.10. Unpaired devices seen on the network: one device id, discovered at 10.9.0.12, selected.](docs/images/tui-machines.svg)
 

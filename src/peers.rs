@@ -51,8 +51,42 @@ pub fn approve(home: &Home, id: &str, name: Option<&str>) -> io::Result<()> {
     if is_approved(home, &id) {
         return Ok(());
     }
+    forget(home, &id)?;
     let mut file = OpenOptions::new().create(true).append(true).open(home.approved())?;
     writeln!(file, "{id} {}", name.unwrap_or(&short(&id)))
+}
+
+pub fn revoke(home: &Home, id_or_name: &str) -> io::Result<Peer> {
+    let wanted = id_or_name.trim();
+    let mut matching = approved(home).into_iter().filter(|peer| peer.id == wanted.to_lowercase() || peer.name == wanted);
+    let peer = match (matching.next(), matching.next()) {
+        (Some(peer), None) => peer,
+        (None, _) => return Err(io::Error::other(format!("no paired machine called {wanted:?}"))),
+        (Some(_), Some(_)) => return Err(io::Error::other(format!("{wanted:?} names more than one paired machine: give the whole device id"))),
+    };
+    let text = fs::read_to_string(home.approved())?;
+    let kept: String = text.lines().filter(|line| line.split_whitespace().next() != Some(&peer.id)).map(|line| format!("{line}\n")).collect();
+    let unfinished = home.approved().with_extension("new");
+    fs::write(&unfinished, kept)?;
+    fs::rename(unfinished, home.approved())?;
+    forget(home, &peer.id)?;
+    Ok(peer)
+}
+
+fn forget(home: &Home, id: &str) -> io::Result<()> {
+    if !identity::is_id(id) {
+        return Ok(());
+    }
+    let mut files = vec![home.copy_of(id), home.catching_up(id), home.blocked(id)];
+    let agents = fs::read_dir(home.bookmarks_folder()).into_iter().flatten().flatten();
+    files.extend(agents.flat_map(|agent| [agent.path().join(id), agent.path().join(format!("{id}.new"))]));
+    for file in files {
+        match fs::remove_file(&file) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn short(id: &str) -> String {

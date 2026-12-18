@@ -159,6 +159,38 @@ fn approving_an_unpaired_device_asks_for_a_comparison_and_writes_approved() {
 }
 
 #[test]
+fn x_on_a_paired_machine_asks_first_and_then_revokes_it() {
+    let fixture = Fixture::new("revoke");
+    let mut app = fixture.app();
+    press_all(&mut app, "jx");
+    assert!(app.dialog.is_none(), "x on an unpaired device opens nothing");
+    press_all(&mut app, "kx");
+    let dialog = screen_text(&app);
+    assert!(dialog.contains("Revoke server?") && dialog.contains(SERVER) && dialog.contains("Values it replaced become current again"), "{dialog}");
+    press_all(&mut app, "n");
+    assert!(fs::read_to_string(fixture.home.approved()).unwrap().contains(SERVER));
+    assert!(fixture.home.copy_of(SERVER).exists());
+
+    press_all(&mut app, "xy");
+    assert!(!fs::read_to_string(fixture.home.approved()).unwrap().contains(SERVER));
+    assert!(!fixture.home.copy_of(SERVER).exists());
+    let screen = screen_text(&app);
+    assert!(screen.contains("revoked server") && screen.contains("No paired machines"), "{screen}");
+    assert!(screen.contains(SERVER), "the revoked machine is listed with the unpaired devices: {screen}");
+    press_all(&mut app, "2");
+    assert!(!screen_text(&app).contains("port 6543"));
+}
+
+#[test]
+fn the_sharing_screen_counts_the_items_waiting_for_each_agent() {
+    let fixture = Fixture::new("waiting");
+    let mut app = fixture.app();
+    press_all(&mut app, "4");
+    let screen = screen_text(&app);
+    assert!(screen.contains("claude: 2 waiting"), "{screen}");
+}
+
+#[test]
 fn a_name_with_a_space_is_refused_and_nothing_is_written() {
     let fixture = Fixture::new("badname");
     let mut app = fixture.app();

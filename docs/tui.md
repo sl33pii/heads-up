@@ -28,8 +28,11 @@ Below, the devices the node saw on the network that you have not approved.
 | Key | Action |
 |---|---|
 | `a` | On an unpaired device: open the approval dialog |
+| `x` | On a paired machine: revoke it, after a confirmation (`y` or `Enter`; `n` or `Esc` cancels) |
 
 The dialog shows the full device id and asks for a name. Compare the id with the output of `heads-up id` on that machine before you press `Enter`: approving a device lets it send items to the agents on this machine. `Enter` writes the device to `approved`, as `heads-up approve` does. The device exchanges items once it approves this machine too.
+
+`x` does what `heads-up revoke` does: the node drops the link, and everything that machine sent is deleted here. The machine then appears with the unpaired devices. See [revoke a machine](install.md#revoke-a-machine).
 
 ## 2 Items
 
@@ -58,11 +61,11 @@ Each decision is published as an item that replaces every side, like `heads-up p
 
 ## 4 Sharing
 
-The topics this machine shares, and below them, for each agent, the paths and commands it may use in a turn that items started. The second part is read-only: edit `config.json` to change it.
+The topics this machine shares, and below them, for each agent, how many items wait for it and the paths and commands it may use in a turn that items started. The second part is read-only: edit `config.json` to change it.
 
 | Key | Action |
 |---|---|
 | `a` | Type a topic to share |
 | `d` | Stop sharing the selected topic, after a confirmation |
 
-Both write `config.json` after reading it again, so other edits to the file are kept.
+Both do what `heads-up share` and `heads-up unshare` do: they read `config.json` again and change only `shared_topics`, so other edits to the file are kept.

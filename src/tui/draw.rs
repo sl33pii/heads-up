@@ -5,6 +5,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Clear, List, ListState, Paragraph, Wrap};
 
 use super::app::{App, Dialog, SCREENS, Screen};
+use super::data::span;
 use super::{conflicts, items, machines, sharing};
 
 const SELECTED: Style = Style::new().add_modifier(Modifier::REVERSED);
@@ -53,12 +54,12 @@ impl App {
     fn key_help(&self) -> &'static str {
         if let Some(dialog) = &self.dialog {
             return match dialog {
-                Dialog::ConfirmRetract { .. } | Dialog::ConfirmRemoveTopic { .. } => "y or Enter confirm   n or Esc cancel",
+                Dialog::ConfirmRetract { .. } | Dialog::ConfirmRemoveTopic { .. } | Dialog::ConfirmRevoke { .. } => "y or Enter confirm   n or Esc cancel",
                 _ => "Enter confirm   Esc cancel",
             };
         }
         match (self.screen, self.item_open, self.conflict_open) {
-            (Screen::Machines, ..) => "Tab/1-4 screens   Up/Down move   a approve an unpaired device   q quit",
+            (Screen::Machines, ..) => "Tab/1-4 screens   Up/Down move   a approve an unpaired device   x revoke a paired machine   q quit",
             (Screen::Items, true, _) => "Up/Down PageUp/PageDown scroll   Esc back   q quit",
             (Screen::Items, ..) => "Tab/1-4 screens   Up/Down move   Enter open an item   q quit",
             (Screen::Conflicts, _, true) => "Up/Down move   Enter pick this side   t type a new value   r retract   Esc back",
@@ -85,14 +86,7 @@ pub fn text_box(frame: &mut Frame, area: Rect, title: &str, lines: Vec<String>, 
 }
 
 pub fn ago(since_ms: Option<u64>, now_ms: u64) -> String {
-    let Some(since) = since_ms else { return "-".to_string() };
-    let seconds = now_ms.saturating_sub(since) / 1000;
-    match seconds {
-        0..60 => format!("{seconds}s ago"),
-        60..3600 => format!("{}m ago", seconds / 60),
-        3600..86400 => format!("{}h ago", seconds / 3600),
-        _ => format!("{}d ago", seconds / 86400),
-    }
+    since_ms.map_or_else(|| "-".to_string(), |since| format!("{} ago", span(since, now_ms)))
 }
 
 pub fn short(id: &str) -> &str {
@@ -114,6 +108,14 @@ fn draw_dialog(dialog: &Dialog, frame: &mut Frame) {
         Dialog::ConfirmRetract { key } => ("Retract", vec![format!("Retract {key}: every side is replaced by nothing."), "Retract it?".to_string()]),
         Dialog::AddTopic { text } => ("Share a topic", vec!["Items on this topic can leave this machine.".to_string(), format!("Topic: {text}_")]),
         Dialog::ConfirmRemoveTopic { topic } => ("Stop sharing", vec![format!("Stop sharing {topic}?")]),
+        Dialog::ConfirmRevoke { id, name } => (
+            "Revoke",
+            vec![
+                format!("Revoke {name}?"),
+                id.clone(),
+                "This machine stops exchanging items with it at once, and deletes everything it sent. Values it replaced become current again.".to_string(),
+            ],
+        ),
     };
     let area = frame.area();
     let width = 72.min(area.width);

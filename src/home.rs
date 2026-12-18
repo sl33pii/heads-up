@@ -41,8 +41,12 @@ impl Home {
         self.peers_folder().join(format!("{peer}.jsonl"))
     }
 
+    pub fn bookmarks_folder(&self) -> PathBuf {
+        self.root.join("bookmarks")
+    }
+
     pub fn bookmark(&self, agent: &str, source: &str) -> PathBuf {
-        self.root.join("bookmarks").join(agent).join(source)
+        self.bookmarks_folder().join(agent).join(source)
     }
 
     pub fn blocked(&self, peer: &str) -> PathBuf {

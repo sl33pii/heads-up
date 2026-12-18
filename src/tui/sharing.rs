@@ -10,7 +10,7 @@ pub fn draw(app: &App, frame: &mut Frame, area: Rect) {
     selectable_list(frame, top, "Shared topics", topics.clone(), Some(app.cursor(Screen::Sharing)), "No topics shared: nothing leaves this machine.");
     let mut lines = Vec::new();
     for agent in &app.snapshot.agents {
-        lines.push(format!("{}:", agent.name));
+        lines.push(format!("{}: {} waiting", agent.name, agent.waiting));
         lines.push(format!("  allowed paths:    {}", list_or_none(&agent.allowed_paths)));
         lines.push(format!("  allowed commands: {}", list_or_none(&agent.allowed_commands)));
     }

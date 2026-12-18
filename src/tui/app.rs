@@ -4,10 +4,9 @@ use std::io;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::data::{self, Snapshot};
-use crate::config;
 use crate::decide::{self, Choice};
 use crate::home::Home;
-use crate::peers;
+use crate::{peers, topics};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Screen {
@@ -45,6 +44,7 @@ pub enum Dialog {
     ConfirmRetract { key: String },
     AddTopic { text: String },
     ConfirmRemoveTopic { topic: String },
+    ConfirmRevoke { id: String, name: String },
 }
 
 pub struct App {
@@ -203,6 +203,11 @@ impl App {
                     self.dialog = Some(Dialog::Approve { id: device.id.clone(), name: String::new() });
                 }
             }
+            (Screen::Machines, 'x') => {
+                if let Some(machine) = self.snapshot.machines.get(self.cursor(Screen::Machines)) {
+                    self.dialog = Some(Dialog::ConfirmRevoke { id: machine.id.clone(), name: machine.name.clone() });
+                }
+            }
             (Screen::Conflicts, 't') => {
                 if let Some(conflict) = self.snapshot.conflicts.get(self.cursor(Screen::Conflicts)) {
                     self.dialog = Some(Dialog::TypeValue { key: conflict.key.clone(), text: String::new() });
@@ -247,7 +252,7 @@ impl App {
     fn handle_dialog(&mut self, mut dialog: Dialog, key: KeyEvent) {
         let typed = match &mut dialog {
             Dialog::Approve { name: text, .. } | Dialog::TypeValue { text, .. } | Dialog::AddTopic { text } => Some(text),
-            Dialog::ConfirmRetract { .. } | Dialog::ConfirmRemoveTopic { .. } => None,
+            Dialog::ConfirmRetract { .. } | Dialog::ConfirmRemoveTopic { .. } | Dialog::ConfirmRevoke { .. } => None,
         };
         let confirmed = match (typed, key.code) {
             (_, KeyCode::Esc) | (None, KeyCode::Char('n')) => return,
@@ -290,29 +295,19 @@ impl App {
                 decided
             }
             Dialog::AddTopic { text } => {
-                let topic = text.trim().to_string();
-                if topic.is_empty() || topic.contains(char::is_whitespace) {
-                    self.message = Some("error: a topic is one word".to_string());
-                    return false;
-                }
-                let result = self.edit_topics(|topics| {
-                    if !topics.contains(&topic) {
-                        topics.push(topic.clone());
-                    }
-                });
+                let topic = text.trim();
+                let result = topics::share(&self.home, topic);
                 self.report(result, || format!("now sharing {topic}"))
             }
             Dialog::ConfirmRemoveTopic { topic } => {
-                let result = self.edit_topics(|topics| topics.retain(|shared| shared != topic));
+                let result = topics::unshare(&self.home, topic);
                 self.report(result, || format!("stopped sharing {topic}"))
             }
+            Dialog::ConfirmRevoke { id, name } => {
+                let result = peers::revoke(&self.home, id).map(drop);
+                self.report(result, || format!("revoked {name}: everything it sent is deleted here"))
+            }
         }
-    }
-
-    fn edit_topics(&self, change: impl FnOnce(&mut Vec<String>)) -> io::Result<()> {
-        let mut config = config::load(&self.home)?;
-        change(&mut config.shared_topics);
-        config::save(&self.home, &config)
     }
 
     fn report(&mut self, result: io::Result<()>, success: impl FnOnce() -> String) -> bool {

@@ -18,7 +18,9 @@ mod mcp;
 mod node;
 mod peers;
 mod publish;
+mod report;
 mod status;
+mod topics;
 mod tui;
 
 use std::io::{self, Read};
@@ -34,6 +36,9 @@ Set up and pair:
   init NAME                 create this machine's identity and config, and print its device id
   id                        print this machine's device id
   approve DEVICE_ID [NAME]  exchange items with that device, once it approves this one too
+  revoke DEVICE_ID|NAME     stop exchanging items with a paired machine, and delete what it sent
+  share TOPIC               let items on TOPIC leave this machine (\"*\" shares every topic)
+  unshare TOPIC             stop sharing TOPIC
   run                       run the node: find paired machines, sync, run command adapters
 
 Publish:
@@ -57,6 +62,7 @@ Deliver to an agent:
   readable AGENT            exit 0 if the path on stdin may be read in a turn that items started
 
 View and decide:
+  status                    print the node, the machines, the shared topics and what waits for each agent
   tui                       open a terminal view of machines, items, conflicts and shared topics";
 
 fn main() {
@@ -79,6 +85,12 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["id"] => println!("{}", own_id(&home)),
         ["approve", device] => peers::approve(&home, device, None)?,
         ["approve", device, name] => peers::approve(&home, device, Some(name))?,
+        ["revoke", who] => {
+            let peer = peers::revoke(&home, who)?;
+            println!("revoked {} {}", peer.name, peer.id);
+        }
+        ["share", topic] => topics::share(&home, topic)?,
+        ["unshare", topic] => topics::unshare(&home, topic)?,
         ["run"] => {
             let _running = node::lock(&home)?;
             commands::start(&home)?;
@@ -107,6 +119,7 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["hook", agent, event] => deliver::hook(&home, agent, event)?,
         ["hermes-hook", agent] => deliver::hermes_hook(&home, agent)?,
         ["mcp", agent] => mcp::serve(&home, agent)?,
+        ["status"] => report::print_status(&home)?,
         ["tui"] => tui::run(&home)?,
         _ => {
             eprintln!("{USAGE}");

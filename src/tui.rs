@@ -1,6 +1,6 @@
 mod app;
 mod conflicts;
-mod data;
+pub mod data;
 mod draw;
 mod items;
 mod machines;

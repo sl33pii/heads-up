@@ -67,7 +67,7 @@ The dialer is the initiator. Three records pass, with these body sizes:
 
 Each side then holds the other's static public key. The peer's device id is that key in lowercase hex. Both the dialer and the listener learn the id this way, so neither needs an id in the announcement to be right.
 
-The dialer checks that the id it reached is the one it meant to dial, and drops the connection if not. The listener has no expectation. After the handshake each side checks that the peer's id is in its own `approved` file. If it is not, the node prints a `refused` event and closes the connection without sending anything. The other side sees the connection end.
+The dialer checks that the id it reached is the one it meant to dial, and drops the connection if not. The listener has no expectation. After the handshake each side checks that the peer's id is in its own `approved` file. If it is not, the node prints a `refused` event and closes the connection without sending anything. The other side sees the connection end. A node checks again while the connection is open: once the id has left `approved`, it stores no more entries from that peer, and the thread that sends entries, which checks every 50 ms, closes the connection, with a `disconnected` event.
 
 The handshake must finish within 5 seconds of each read and write. A client that connects and sends nothing is dropped after 5 seconds.
 

@@ -46,7 +46,14 @@ On `server`:
       "agents": {}
     }
 
-`shared_topics` lists the topics this machine may publish. A new machine shares nothing: `publish` refuses every topic until you add it here, and only you can, by editing this file. `"*"` shares every topic.
+`shared_topics` lists the topics this machine may publish. A new machine shares nothing: `publish` refuses every topic until you share it. A topic is one word, and `"*"` shares every topic:
+
+    $ heads-up share deploy
+    $ heads-up share "two words"
+    heads-up: a topic is one word: "two words"
+    $ heads-up unshare deploy
+
+`share` and `unshare` change only `shared_topics` in `config.json` and keep every other field, though they may write the fields in another order. Running one twice changes nothing more. You can also edit the file. In a turn that a paired machine's items started, the agent cannot run either command (see the [threat model](threat-model.md)).
 
 The folder is readable only by you: other users on the machine can neither read items nor publish. `identity` holds your private key and your public key, 32 bytes each. Keep it private and never copy it. The device id is the public key in hex. `init` on a home that already has a config changes nothing.
 
@@ -66,7 +73,16 @@ On `server`, with the id that `laptop` printed:
 
 `approve` writes one line, `ID NAME`, to `~/.heads-up/approved`. The name is a single word that only this machine uses for that device. If you leave it out, the first 8 digits of the id are the name. The `machines` filter of an agent matches these names (see [agents](agents.md)).
 
-To stop exchanging items with a device, delete its line from `approved`. That does not delete what it already sent.
+## Revoke a machine
+
+To stop exchanging items with a paired machine, revoke it, by its name or its whole id:
+
+    server$ heads-up revoke laptop
+    revoked laptop 3fb2b57f…
+
+`revoke` removes the machine from `approved` and deletes everything it sent: the copy of its log in `peers/`, every agent's bookmark for it, and its `catching-up` and `blocked` marks. Its items are no longer delivered and no longer count as current facts, so a value that one of its items replaced is current again. A running node drops the link within a second and stores nothing more from that machine. You do not restart the node.
+
+The other machine keeps what you sent it until its owner revokes you too. If you approve the machine again, your node fetches its whole log from the start.
 
 ## Open the ports
 
@@ -135,9 +151,9 @@ You do not restart the node after `approve`. The events are listed in [how it wo
 
 ## Send a first item
 
-`laptop` must share the topic first. On `laptop`, edit `~/.heads-up/config.json`:
+`laptop` must share the topic first:
 
-    {"name":"laptop","shared_topics":["deploy"]}
+    laptop$ heads-up share deploy
 
 The agent that receives items needs an entry in the config of its machine, and its answers go out on the same topic, so `server` shares it too. On `server`, edit `~/.heads-up/config.json`:
 
@@ -166,6 +182,28 @@ The hook moved the bookmark of `coder`. A second run prints nothing.
 
     server$ heads-up publish --agent coder --topic deploy --reply-to 3fb2b57f:1 "Thanks, updated the connection string."
     1
+
+## Check the state
+
+`heads-up status` prints the state of this machine as plain text, one line per thing, for a terminal or a script. Each line starts with what it is about:
+
+    server$ heads-up status
+    node: running, pid 4121, listening on 0.0.0.0:21501
+    machine: server ee8b8806…
+    paired: laptop 3fb2b57f… connected for 3s at 10.9.0.10:21501
+    shared: deploy
+    agent: coder 1 waiting
+
+| Line | Content |
+|---|---|
+| `node:` | `running`, with its pid and address, or `not running`. When no node runs, the machine states are from its last run. |
+| `machine:` | This machine's name and whole id. |
+| `paired:` | One per paired machine: name, whole id, state, how long it has been in that state, its address, and `catching up` or `blocked` where that applies. |
+| `unpaired:` | One per device seen on the network that you have not approved: whole id, state and address. |
+| `shared:` | The shared topics, separated by spaces. Nothing after the colon means none. |
+| `agent:` | One per agent: its name and how many items wait for it, as `heads-up pending` would print them. |
+
+Ids are printed whole, where this page shortens them. Control characters in any field are printed as `?`, so text that came from the network cannot move the cursor or forge a line.
 
 ## Try it on one computer
 
