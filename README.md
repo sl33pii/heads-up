@@ -26,14 +26,6 @@ You need Linux, a Rust toolchain, python3, and two machines on the same IPv4 net
 
        heads-up share deploy
 
-   Then name the agent that receives items. Edit `~/.heads-up/config.json` on `laptop`:
-
-       {"name":"laptop","shared_topics":["deploy"],"agents":{"coder":{}}}
-
-   and on `server`:
-
-       {"name":"server","shared_topics":["deploy"],"agents":{"coder":{"machines":["laptop"]}}}
-
 4. Open UDP port 21500 and TCP port 21501 [in the firewall](docs/install.md#open-the-ports) on both machines. The service runs the node; without `--service`, run it yourself and leave it running. It prints one JSON line per event.
 
        heads-up run
@@ -45,9 +37,11 @@ You need Linux, a Rust toolchain, python3, and two machines on the same IPv4 net
        laptop$ heads-up publish --agent coder --topic deploy "The staging database moved to port 5433."
        1
 
-6. Connect the agent on `server`. For Claude Code, this adds the hooks to `~/.claude/settings.json` and keeps everything already there; `--uninstall` takes them out again. For Hermes Agent, run `adapters/hermes/install.sh`. [Connect an agent](docs/agents.md) also covers MCP clients and any other program.
+6. Connect the agent on `server`. For Claude Code, this adds an agent to `config.json` and the hooks to `~/.claude/settings.json`, keeping everything already there; `--uninstall` takes the hooks out again. For Hermes Agent, run `adapters/hermes/install.sh`. [Connect an agent](docs/agents.md) also covers MCP clients and any other program.
 
        server$ adapters/claude-code/install.sh --agent coder
+
+   For each agent you choose which topics and machines it gets, when (at once, at the next turn, at the next session start, or only when it asks) and in what form, in [its entry in `config.json`](docs/agents.md#the-config).
 
    To see what waits for the agent without delivering it:
 
