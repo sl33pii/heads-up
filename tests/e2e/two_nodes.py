@@ -50,6 +50,7 @@ def start(directory, binary=BINARY, agents=None):
         with open(config_path) as f:
             config = json.load(f)
         config["agents"] = (agents or {}).get(name, {})
+        config["shared_topics"] = ["*"]
         with open(config_path, "w") as f:
             json.dump(config, f, indent=1)
     for name, other in zip(NAMES, reversed(NAMES)):

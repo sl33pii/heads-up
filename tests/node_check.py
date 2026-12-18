@@ -171,6 +171,23 @@ try:
     time.sleep(1)
     unreachable = [e for e in laptop.events[mark:] if e["event"] == "unreachable"]
     assert len(unreachable) == 1 and "error" in unreachable[0], f"one event per outage, not per announcement: {unreachable}"
+
+    ip("netns", "add", "bare")
+    ip("link", "add", "vbare", "type", "veth", "peer", "name", "en", "netns", "bare")
+    ip("link", "set", "vbare", "master", "br0", "up")
+    ip("-n", "bare", "link", "set", "en", "up")
+    mark = len(laptop.events)
+    nobody = (f"import socket, time\n"
+              f"s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+              f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)\n"
+              f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b'en')\n"
+              f"for _ in range(3):\n"
+              f"    s.sendto(b'{{\"heads-up\":0,\"device\":\"{ghost}\",\"port\":21501,\"started\":2}}', ('255.255.255.255', 21500))\n"
+              f"    time.sleep(0.5)\n")
+    sp.run(["ip", "netns", "exec", "bare", sys.executable, "-c", nobody], check=True)
+    time.sleep(1)
+    from_nowhere = [e for e in laptop.events[mark:] if e["event"] == "discovered" and e["addr"].startswith("0.0.0.0")]
+    assert not from_nowhere, f"an announcement with no source address was taken as a peer: {from_nowhere}"
 finally:
     for process in processes:
         try:

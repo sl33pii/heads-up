@@ -37,7 +37,7 @@ def agent(command, topics=("t1",), machines=("*",), max_chars=4000, timeout=30):
 
 def write_config(home, agents):
     path = f"{home}/config.json"
-    json.dump({"name": "desk", "agents": agents}, open(f"{path}.new", "w"))
+    json.dump({"name": "desk", "shared_topics": ["*"], "agents": agents}, open(f"{path}.new", "w"))
     os.rename(f"{path}.new", path)
 
 

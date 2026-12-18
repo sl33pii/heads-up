@@ -124,6 +124,9 @@ class Node:
         return done.stdout
 
     def init(self):
+        os.makedirs(self.home, exist_ok=True)
+        with open(os.path.join(self.home, "config.json"), "w") as f:
+            json.dump({"name": self.name, "shared_topics": ["*"]}, f)
         self.id = self.command("id").strip()
         if not self.id:
             raise Failure("%s: id printed nothing" % self.name)

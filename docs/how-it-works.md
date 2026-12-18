@@ -143,7 +143,7 @@ Errors that end a connection go to stderr as `connection ended: REASON`.
 | Path | Content |
 |---|---|
 | `identity` | Private and public key, 64 bytes, mode 0600. |
-| `config.json` | Your machine's name and its agents. |
+| `config.json` | Your machine's name, the topics it shares, its agents and its rules. |
 | `approved` | One `ID NAME` line per approved device. |
 | `log.jsonl` | Your own entries. |
 | `peers/ID.jsonl` | The copy of one peer's log. |

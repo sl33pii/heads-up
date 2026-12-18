@@ -70,7 +70,7 @@ pub fn start(home: &Home, own_id: &str) {
 fn rule_decision(home: &Home, config: &Config, own_id: &str) -> Option<Item> {
     let facts = Facts::load(home, own_id);
     for sides in facts.conflicts().into_values() {
-        if sides.iter().any(|side| side.item.decision) {
+        if sides.iter().any(|side| side.item.decision) || !config.shares(&sides[0].item.topic) {
             continue;
         }
         for machine in config.rules.winner_for(&sides[0].item.topic) {

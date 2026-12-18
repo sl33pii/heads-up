@@ -29,7 +29,9 @@ When it sends:
 - at once when the machine's own address changes (checked every 100 ms),
 - at once, as an answer, when it hears a device that is new, has a new address, or has a new `started`.
 
-A receiver reads packets of up to 512 bytes, ignores a packet that is not JSON, lacks `device`, `port` or `started`, or carries its own id, and takes the sender's IP address from the packet's source. Extra fields are ignored. The packet is not signed, so it only suggests an address. Trust comes from the handshake.
+A node without an IPv4 address, as during a change of address, sends nothing.
+
+A receiver reads packets of up to 512 bytes, ignores a packet that is not JSON, lacks `device`, `port` or `started`, carries its own id, or comes from the unspecified address `0.0.0.0`, and takes the sender's IP address from the packet's source. Extra fields are ignored. The packet is not signed, so it only suggests an address. Trust comes from the handshake.
 
 ## Who dials
 

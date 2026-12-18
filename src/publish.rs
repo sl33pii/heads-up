@@ -1,7 +1,7 @@
 use std::io;
 
 use crate::clock;
-use crate::config::Config;
+use crate::config::{self, Config};
 use crate::facts::Facts;
 use crate::home::Home;
 use crate::item::{self, Item, Kind, Ref};
@@ -46,6 +46,13 @@ pub fn item_from(request: Request, home: &Home, config: &Config, own_id: &str) -
 }
 
 pub fn publish(home: &Home, own_id: &str, item: Item) -> io::Result<u64> {
+    if !config::load(home)?.shares(&item.topic) {
+        return Err(io::Error::other(format!(
+            "not published: this machine does not share the topic {:?}. Only the owner can share it, by adding it to shared_topics in {}.",
+            item.topic,
+            home.config().display()
+        )));
+    }
     let checked = [Some(&item.topic), item.key.as_ref(), item.text.as_ref()];
     if let Some(found) = checked.into_iter().flatten().find_map(|text| item::looks_like_a_secret(text)) {
         return Err(io::Error::other(format!("not published: the item seems to contain {found}")));

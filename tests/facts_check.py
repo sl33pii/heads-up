@@ -55,7 +55,7 @@ def delivered_text(agent="reader"):
 
 SELF = hu("init", "server").strip()
 hu("approve", LAPTOP, "laptop")
-config(agents={"reader": {}})
+config(agents={"reader": {}}, shared_topics=["*"])
 
 peer_says(1, "temperature", "max temperature is 1.0")
 assert say("temperature", "max temperature is 2.0") == 1
@@ -116,5 +116,16 @@ assert rule_decisions["gpu"]["text"] == "the gpu has 24 GB", "a topic rule beats
 assert all(d["decision"] for d in rule_decisions.values())
 listing = hu("conflicts")
 assert listing.startswith("port:") and "power" not in listing and "gpu" not in listing, "rules never overturn a decision"
+
+say("fan", "the fan runs at 40 percent", topic="lab")
+peer_says(7, "fan", "the fan runs at 60 percent", topic="lab")
+config(shared_topics=["model", "hardware"])
+node = sp.Popen([B, "--home", HOME, "run"], stdout=sp.DEVNULL, stderr=sp.PIPE, text=True)
+time.sleep(1.5)
+node.terminate()
+_, node_errors = node.communicate()
+assert hu("conflicts").count("fan:") == 1, "a rule does not decide a topic this machine does not share"
+assert "could not publish" not in node_errors, node_errors
+assert "does not share the topic" in fails("pick", "fan", "--text", "the fan runs at 50 percent")
 
 print("facts: ok")

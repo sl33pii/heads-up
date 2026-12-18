@@ -24,8 +24,8 @@ pub fn start(id: &str, tcp_port: u16, heard: impl Fn(String, SocketAddr, u64) ->
         let mut announced_from = None;
         let mut last_announced = Instant::now() - INTERVAL;
         loop {
-            let from = own_address();
-            if from != announced_from || last_announced.elapsed() >= INTERVAL {
+            let from = own_address().filter(|address| !address.is_unspecified());
+            if from.is_some() && (from != announced_from || last_announced.elapsed() >= INTERVAL) {
                 announce(&announcer);
                 announced_from = from;
                 last_announced = Instant::now();
@@ -44,7 +44,7 @@ pub fn start(id: &str, tcp_port: u16, heard: impl Fn(String, SocketAddr, u64) ->
             else {
                 continue;
             };
-            if device != me && heard(device.to_string(), SocketAddr::new(sender.ip(), port as u16), started) {
+            if device != me && !sender.ip().is_unspecified() && heard(device.to_string(), SocketAddr::new(sender.ip(), port as u16), started) {
                 answer(&socket);
             }
         }

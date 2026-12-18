@@ -36,14 +36,17 @@ On `server`:
     drwx------. 4 me me 120 Dec 17 18:57 .heads-up
     $ ls -l ~/.heads-up
     drwxr-xr-x. 2 me me 40 Dec 17 18:57 bookmarks
-    -rw-r--r--. 1 me me 39 Dec 17 18:57 config.json
+    -rw-r--r--. 1 me me 62 Dec 17 18:57 config.json
     -rw-------. 1 me me 64 Dec 17 18:57 identity
     drwxr-xr-x. 2 me me 40 Dec 17 18:57 peers
     $ cat ~/.heads-up/config.json
     {
       "name": "laptop",
+      "shared_topics": [],
       "agents": {}
     }
+
+`shared_topics` lists the topics this machine may publish. A new machine shares nothing: `publish` refuses every topic until you add it here, and only you can, by editing this file. `"*"` shares every topic.
 
 The folder is readable only by you: other users on the machine can neither read items nor publish. `identity` holds your private key and your public key, 32 bytes each. Keep it private and never copy it. The device id is the public key in hex. `init` on a home that already has a config changes nothing.
 
@@ -132,9 +135,13 @@ You do not restart the node after `approve`. The events are listed in [how it wo
 
 ## Send a first item
 
-The agent that receives items needs an entry in the config of its machine. On `server`, edit `~/.heads-up/config.json`:
+`laptop` must share the topic first. On `laptop`, edit `~/.heads-up/config.json`:
 
-    {"name":"server","agents":{"coder":{"topics":["*"],"machines":["laptop"],"max_chars":4000}}}
+    {"name":"laptop","shared_topics":["deploy"]}
+
+The agent that receives items needs an entry in the config of its machine, and its answers go out on the same topic, so `server` shares it too. On `server`, edit `~/.heads-up/config.json`:
+
+    {"name":"server","shared_topics":["deploy"],"agents":{"coder":{"topics":["*"],"machines":["laptop"],"max_chars":4000}}}
 
 On `laptop`, publish an item. `--agent` names the agent that says it, and `--topic` is a label the receiver can filter on:
 

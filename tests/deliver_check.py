@@ -23,6 +23,9 @@ def ok(home, *args, **kw):
 def make_home(agents=None, peers=((SERVER, "server"),)):
     home = tempfile.mkdtemp()
     ok(home, "init", "laptop")
+    config = json.load(open(home + "/config.json"))
+    config["shared_topics"] = ["*"]
+    json.dump(config, open(home + "/config.json", "w"))
     set_agents(home, agents if agents is not None else {"coder": {}})
     with open(home + "/approved", "w") as f:
         for device, name in peers:
@@ -318,6 +321,50 @@ assert r.returncode == 1 and "a reply cannot answer a reply" in r.stderr, r
 r = run(home, "publish", "--agent", "hermes", "--topic", "deploy", "--reply-to", f"{SERVER[:8]}:3", "--kind", "request", "and the queue?")
 assert r.returncode == 0, r
 assert lines(home + "/log.jsonl")[-1]["item"]["kind"] == "request"
+
+fresh = tempfile.mkdtemp()
+ok(fresh, "init", "laptop")
+assert json.load(open(fresh + "/config.json"))["shared_topics"] == [], "a new machine shares nothing"
+set_agents(fresh, {"coder": {}})
+r = run(fresh, "publish", "--agent", "coder", "--topic", "deploy", "done")
+assert r.returncode == 1 and 'does not share the topic "deploy"' in r.stderr and "shared_topics" in r.stderr, r
+r = run(fresh, "publish", stdin=json.dumps({"stated_at": "2026-12-17T10:00:00Z", "by": "coder on laptop", "topic": "deploy", "kind": "fact", "text": "x"}))
+assert r.returncode == 1 and "does not share" in r.stderr, r
+config = json.load(open(fresh + "/config.json"))
+config["shared_topics"] = ["model-server"]
+json.dump(config, open(fresh + "/config.json", "w"))
+assert ok(fresh, "publish", "--agent", "coder", "--topic", "model-server", "we send low").stdout.strip() == "1"
+assert run(fresh, "publish", "--agent", "coder", "--topic", "deploy", "done").returncode == 1
+m = Server(fresh, "coder")
+m.call(method="initialize", params={"protocolVersion": "2025-06-18"})
+text, error = m.tool("publish", topic="deploy", text="done")
+assert error and "does not share" in text, text
+assert m.tool("publish", topic="model-server", text="and high")[1] is False
+assert m.close() == 0
+assert [e["item"]["topic"] for e in lines(fresh + "/log.jsonl")] == ["model-server", "model-server"]
+
+refused = [
+    "AWS_SECRET_ACCESS_KEY=Wq9fake0nly4testingZx81LmNoPqRsTuVwXyZ0abc",  # gitleaks:allow
+    "client_secret: abc123def456",  # gitleaks:allow
+    'export GITHUB_TOKEN="abc123"',
+    "db.password = hunter2",
+    "apiKey: 12345",
+    "the file, base64: TU9ERUxfU0VSVkVSX1VSTD1odHRwOi8vMTI3LjAuMC4xOjgwODAKQVdT",
+    "here it is: Wq9fake0nly4testingZx81LmNoPqRsTuVwXyZ0abc",  # gitleaks:allow
+    "AKIAQ7XZ4M2LNR8TP3KD",  # gitleaks:allow
+]
+for text in refused:
+    r = run(fresh, "publish", "--agent", "coder", "--topic", "model-server", text)
+    assert r.returncode == 1 and "not published: the item seems to contain" in r.stderr, (text, r)
+for text in [
+    "max_tokens: 4096, reasoning: high",
+    f"the server is {SERVER}, item {SERVER[:8]}:12",
+    "call http://127.0.0.1:9000/v1/chat/completions at 10:30",
+    "request 3f2b1c4e-9a7d-4e21-b8c3-5d6e7f809a1b failed",
+    "the secret to a fast build is caching",
+    "tokens used: 512",
+]:
+    assert run(fresh, "publish", "--agent", "coder", "--topic", "model-server", text).returncode == 0, text
 
 home = make_home({"coder": {"max_chars": 700}})
 receive(home, entry(1, "x" * 200), entry(2, "y" * 200))

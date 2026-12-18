@@ -10,9 +10,17 @@ use crate::home::Home;
 pub struct Config {
     pub name: String,
     #[serde(default)]
+    pub shared_topics: Vec<String>,
+    #[serde(default)]
     pub agents: BTreeMap<String, Agent>,
     #[serde(default, skip_serializing_if = "Rules::is_empty")]
     pub rules: Rules,
+}
+
+impl Config {
+    pub fn shares(&self, topic: &str) -> bool {
+        self.shared_topics.iter().any(|shared| shared == "*" || shared == topic)
+    }
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -87,7 +95,7 @@ pub fn create(home: &Home, name: &str) -> io::Result<()> {
     if home.config().exists() {
         return Ok(());
     }
-    let config = Config { name: name.to_string(), agents: BTreeMap::new(), rules: Rules::default() };
+    let config = Config { name: name.to_string(), shared_topics: Vec::new(), agents: BTreeMap::new(), rules: Rules::default() };
     fs::write(home.config(), serde_json::to_string_pretty(&config)? + "\n")
 }
 
