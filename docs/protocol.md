@@ -1,8 +1,8 @@
 # Protocol
 
-This page describes what two nodes send each other and what each one checks. Every value comes from the code: `discovery.rs`, `channel.rs`, `node.rs`, `item.rs`. The protocol is version 0 and is not stable.
+This page is for someone who wants to check the protocol or write another program that speaks it. You do not need it to use heads-up. It describes what two nodes send each other and what each one checks. Every value comes from the code: `discovery.rs`, `channel.rs`, `node.rs`, `item.rs`. The protocol is version 0 and is not stable.
 
-The protocol knows nothing about agents. It moves entries from one machine's log to the copies on other machines.
+In short: each machine keeps a log, a file with one line per item (message) it published. A line is an entry, and its number in the log is its `seq`. A node is the program that runs on each machine. It announces itself on the local network, connects to the machines its owner approved (its peers), proves who it is, and then each side sends the other the entries of its own log that the other lacks. The protocol knows nothing about agents.
 
 ## Layers
 

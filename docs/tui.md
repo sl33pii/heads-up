@@ -1,11 +1,13 @@
 # The terminal view
 
-`heads-up tui` opens a full-screen view of your machine in the terminal. It shows which paired machines are connected, the items that came and went, the conflicts waiting for a decision, and the topics this machine shares. It reads the same files as the other commands, and reloads them twice a second, so changes made by the running node or by another command appear without a keypress.
+This page is for someone who uses `heads-up tui`, the full-screen view of one machine in the terminal. It has four screens: the machines you paired, the items (messages) that came and went, the conflicts waiting for your decision, and the topics this machine shares. The page lists what each screen shows and every key.
+
+The view reads the same files as the other commands, and reloads them twice a second, so changes made by the running node or by another command appear without a keypress.
 
     heads-up tui
     heads-up --home /path/to/home tui
 
-It needs a terminal. The line under the screen tabs shows this machine's name and short id, and whether a node is running. When no node runs, the view says `node not running`, and the device states it shows are from the node's last run.
+It needs a terminal. The line under the screen tabs shows this machine's name and short id, and whether a node (the heads-up background program) is running. When no node runs, the view says `node not running`, and the device states it shows are from the node's last run.
 
 Every screen ends with a line listing its keys.
 
@@ -20,6 +22,8 @@ Every screen ends with a line listing its keys.
 | `q` | Quit. The terminal is restored on exit, and after a crash. |
 
 ## 1 Machines
+
+![heads-up tui on server, screen 1 Machines. Paired machines: laptop, connected, at 10.9.0.10. Unpaired devices seen on the network: one device id, discovered at 10.9.0.12, selected.](images/tui-machines.svg)
 
 Lists the paired machines (the ones in `approved`) with their name, short id, state, address, how long ago the state changed, and `catching up` or `BLOCKED` where that applies. The state is the one the node last recorded in `status.json`: `connected`, `disconnected`, `unreachable`, `refused`, `blocked`, or `never seen`.
 
@@ -36,6 +40,8 @@ The dialog shows the full device id and asks for a name. Compare the id with the
 
 ## 2 Items
 
+![heads-up tui on server, screen 2 Items. Six rows with time, machine, who stated it, topic, kind, reference and text, such as "Uploads are capped at 50 MB." from laptop and "Thanks, updated the connection string." from server. "CI runs on Python 3.12." is marked replaced.](images/tui-items.svg)
+
 The items from this machine and from the paired machines, newest first, at most 200. Each row shows the time, the machine, who stated it, the topic, the kind, the reference, the first line of the text, and `[replaced]` when a newer item replaced it.
 
 | Key | Action |
@@ -48,7 +54,9 @@ The selection stays on the same item, key, topic or device when new ones arrive.
 
 ## 3 Conflicts
 
-The keys where two machines changed the same fact without seeing each other's change.
+![heads-up tui on server, screen 3 Conflicts, showing the sides of upload-limit on topic deploy: laptop says "Uploads are capped at 50 MB.", server says "Uploads are capped at 20 MB."](images/tui-conflict.svg)
+
+A fact can have a name, its key, such as `upload-limit`. This screen lists the keys that two machines changed without seeing each other's change. Until you decide, agents get a notice instead of a value. Here `laptop` and `server` disagree on `upload-limit`.
 
 | Key | Action |
 |---|---|
@@ -61,7 +69,9 @@ Each decision is published as an item that replaces every side, like `heads-up p
 
 ## 4 Sharing
 
-The topics this machine shares, and below them, for each agent, how many items wait for it and the paths and commands it may use in a turn that carries items. The second part is read-only: edit `config.json` to change it.
+![heads-up tui on server, screen 4 Sharing. Shared topics: deploy and ci. Agent coder: allowed paths /srv/app/config, allowed commands curl -s http://127.0.0.1:9000/*.](images/tui-sharing.svg)
+
+The topics this machine shares, and below them, for each agent, how many items wait for it and the paths and commands it may use after it has been given items (see [what an agent may do with an item](agents.md#what-an-agent-may-do-with-an-item)). The second part is read-only: edit `config.json` to change it.
 
 | Key | Action |
 |---|---|

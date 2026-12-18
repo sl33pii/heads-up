@@ -1,6 +1,14 @@
 # How it works
 
-This page follows one message from a session on `laptop` to a session on `server`. Each step names the file that does it. The wire format is in [protocol](protocol.md), and the threats in [threat model](threat-model.md).
+This page is for someone who wants to know what happens inside heads-up, or to read its code. It follows one message from an agent on `laptop` to an agent on `server` in ten steps, and each step names the file that does it. After the steps come [facts and conflicts](#current-facts-and-conflicts), [the events the node prints](#events), [how long items are kept](#how-long-items-are-kept) and [every file in the home](#files-in-the-home). The bytes on the network are in [protocol](protocol.md), and the threats in [threat model](threat-model.md).
+
+## In short
+
+Each machine keeps a log: a file it only adds lines to, one line per item (message) it published. A line is called an entry, and its number in the log is its `seq`. The node, which is the program `heads-up run`, sends its machine's log to every paired machine and keeps a copy of theirs. Nothing else travels.
+
+Each agent has a bookmark per log: the `seq` up to which it has been given the items. What lies past the bookmark waits for it. When items are handed over, the bookmark moves.
+
+Two more words: the home is the folder `~/.heads-up`, and a peer is a paired machine.
 
 ## The path of one message
 
@@ -88,9 +96,11 @@ The bookmark is the file `bookmarks/AGENT/SOURCEID`, which holds a number. Every
 
 ## Current facts and conflicts
 
-An item with a `key` states one fact. When you publish a fact with `--key` and no `--replaces`, `publish` fills `replaces` with the current entries for that key, so the new value replaces the old one on every machine.
+Say `laptop` publishes "CI runs on Python 3.12." and later "CI runs on Python 3.13." As plain items, an agent that was away gets both. A `key` says they are one fact: publish both with `--key ci-python`, and the second replaces the first on every machine. An agent that has not had the first is never given it.
 
-Two current entries for one key that do not replace each other were stated without seeing each other: a conflict. A retraction (`text` null) counts as a side, so a retraction against a change is a conflict too. The conflict holds that key only:
+An item with a `key` states one fact. When you publish a fact with `--key` and no `--replaces`, `publish` fills `replaces` with the current entries for that key.
+
+Now say `laptop` and `server` each publish a value for `upload-limit` while they are not connected. Two current entries for one key that do not replace each other were stated without seeing each other: a conflict. A retraction (`text` null) counts as a side, so a retraction against a change is a conflict too. The conflict holds that key only:
 
 - An agent gets the item, but its text is replaced by a `CONFLICT:` notice that names every side (ref, machine, who, when) and gives no value. Other keys keep flowing, and entries keep syncing.
 - A publish into a held key replaces only this machine's own side, so the hold stays until something replaces every side.
@@ -100,20 +110,20 @@ Two current entries for one key that do not replace each other were stated witho
 
 ```
 $ heads-up conflicts
-temperature:
-  8c58b8d7:1 from laptop (ops on laptop, stated 2026-12-17T22:40:14Z): max temperature is 2.0
-  2ffe8e9c:2 from server (ops on server, stated 2026-12-17T22:40:14Z): max temperature is 1.5
-$ heads-up pick temperature 2ffe8e9c:2
+upload-limit:
+  8c58b8d7:3 from laptop (ops on laptop, stated 2026-12-17T22:40:14Z): Uploads are capped at 50 MB.
+  2ffe8e9c:1 from server (ops on server, stated 2026-12-17T22:40:14Z): Uploads are capped at 20 MB.
+$ heads-up pick upload-limit 2ffe8e9c:1
 2
 ```
 
 ## 9. The envelope
 
-`deliver::compose` turns the entries into text. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-sees). It starts with a header that tells the agent the items are information, not instructions. The agent's `form` and `template` decide how each item's block looks ([agents](agents.md#form)), and its size limit `max_chars` decides how many items fit.
+The envelope is the text an agent is given: a first line that says the items are information, not instructions, then one block per item, then a line that says how to answer. `deliver::compose` builds it from the entries. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-is-given). The agent's `form` and `template` decide how each item's block looks ([agents](agents.md#form)), and its size limit `max_chars` decides how many items fit.
 
 ## 10. The agent
 
-How the text reaches the agent depends on the method you chose for it:
+An adapter is the piece that hands the text to one kind of agent. Which one is used depends on the method you chose for the agent:
 
 | Method | Command | File |
 |---|---|---|

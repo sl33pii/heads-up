@@ -1,6 +1,6 @@
 # Command method
 
-`heads-up run` runs a program you configured for an agent, with each new item on its standard input. An agent that nobody planned for gets items this way, with no change to heads-up: a line of config and a script.
+This folder is for connecting a program that heads-up has no adapter for. You write a script, and the node (`heads-up run`) runs it for each new item (message) from your other machines, with the item on its standard input. It takes a line of config and no change to heads-up. Two example scripts are here.
 
 ## Config
 

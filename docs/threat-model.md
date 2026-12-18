@@ -1,6 +1,16 @@
 # Threat model
 
-heads-up puts text from another machine in front of an agent that has a shell. Anything that controls that text tries to control the agent. This page lists who could try, what they can reach, and what stops them. The protocol and the code have to keep every "stops it" line true.
+This page is for someone deciding whether to let heads-up near their agents, or checking a change against its rules. heads-up puts text from another machine in front of an agent that has a shell. Anything that controls that text tries to control the agent. This page lists who could try, what they can reach, and what stops them. The protocol and the code have to keep every "stops it" line true.
+
+## The short version
+
+- A machine you have not approved gets no items and can send none. Approving takes both sides.
+- A machine you approved can send your agents any text, false or hostile text included, and can replace any fact. It cannot run anything here, or change how your agents get items.
+- Your agent is the weak point: it may believe the text. So in Claude Code and Hermes Agent, an agent that has been given items can only reply until you allow more. An agent connected another way has no such guard.
+- A machine sends only the topics you shared, and only what someone published. An agent that may publish can still send anything it can read.
+- [Not covered yet](#not-covered-yet) lists the gaps.
+
+Words used here: the owner is you. A peer is a machine you paired with. An item is one message, and its topic is a label on it. An adapter is the piece that hands items to one kind of agent. A turn is one round of an agent's work.
 
 ## What we protect
 
@@ -49,4 +59,5 @@ The owner's own machine, if compromised, is out of scope: it already holds every
 - A paired machine can replace or retract any fact, another machine's included. Only changes made without seeing each other are held as conflicts.
 - Traffic analysis on the LAN: which machines talk, and when.
 - A stranger on the LAN can announce any number of invented device ids. The node never dials them, but it keeps each one in memory and in `status.json`, and `heads-up tui` lists them as unpaired devices. Compare the whole id before you approve one.
+- A guard for agents connected through the MCP tools alone or through the command method. The guard of layer 3 exists in the Claude Code and Hermes adapters only; elsewhere the agent's own permissions and the owner's script decide.
 - Prompt injection that a model follows anyway. Layers 2 and 3 reduce it; only a human approving actions stops it.

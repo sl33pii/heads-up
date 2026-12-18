@@ -12,12 +12,12 @@ The picture is real output. A shell stands in for the two agents: `heads-up wait
 
 ## What happens when you use it
 
-- **A small program runs on each machine.** It is called the node. The nodes find each other on your local network and talk directly, over an encrypted connection. There is no server in between and no account.
-- **You pair the machines yourself.** Each machine has an id. Two machines exchange nothing until you have approved each one's id on the other.
-- **What travels is an item:** one message, which is a fact, a request or a reply. It says which machine and agent stated it, and when. Each item has a topic, a one-word label such as `deploy`. A machine sends only the topics you chose to share, and a new machine shares none.
-- **An adapter hands the item to your agent.** An adapter is the piece between heads-up and one kind of agent, on the receiving machine. There is one for Claude Code, one for Hermes Agent, one for any agent that uses MCP tools, and a script of yours can serve any other program. For each agent you choose which topics and machines it hears from, and when: at once, at its next turn, when a session starts, or only when it asks.
-- **Items are information, never commands.** No machine can run anything on another. But the text still lands in front of an agent that can run commands, and another machine wrote it. So in Claude Code and Hermes Agent, an agent that has just been given an item may only reply. Anything else needs you, unless you allowed it beforehand.
-- **Facts stay current.** Give a fact a name, and a new value replaces the old one on every machine. A machine that was off catches up when it is back. When two machines change the same fact without seeing each other, agents get a notice instead of a value until you pick one.
+- **A small program runs on each machine.** It is called the node. Nodes find each other on your local network and talk directly, encrypted. No server sits in between, and there is no account.
+- **You pair the machines yourself.** Each has an id, and two machines exchange nothing until you have approved each one's id on the other.
+- **What travels is an item:** one message, which is a fact, a request or a reply, with who stated it and when. Each item has a topic, a one-word label such as `deploy`. A machine sends only the topics you chose to share, and a new machine shares none.
+- **An adapter hands the item to your agent.** It is the piece between heads-up and one kind of agent: Claude Code, Hermes Agent, any agent with MCP tools, or any other program through a script of yours. For each agent you choose which topics and machines it hears from, and when: at once, at its next turn, when a session starts, or only when it asks.
+- **Items are information, never commands.** No machine can run anything on another. Still, the text lands in front of an agent that can run commands, and another machine wrote it. So in Claude Code and Hermes Agent, an agent that has just been given an item may only reply. Anything else needs you, unless you allowed it beforehand.
+- **Facts stay current.** Give a fact a name, and a new value replaces the old one on every machine. A machine that was off catches up when it is back. When two machines change one fact without seeing each other, agents get a notice instead of a value until you pick one.
 
 ## Try it on one computer
 
@@ -58,14 +58,12 @@ You need Linux, a Rust toolchain and python3 on both, and both on the same local
 
 ## Limits
 
-heads-up is early, and the protocol can still change.
+heads-up is early, and its protocol can still change. It works with Claude Code, Hermes Agent, any MCP client, and any other agent through a command you configure. It was tried on two real machines, and is tested with three in network namespaces.
 
 - Linux only, and built from source.
 - The machines must be on one local network. Nothing crosses a router or the internet.
-- You pair by comparing two long ids yourself. There is no code or QR pairing.
-- Entries are kept forever, and a machine passes on only its own.
-
-It works between machines on one network (tried on two real ones, and tested with three in network namespaces), with Claude Code, Hermes Agent, any MCP client, and any other agent through a command you configure.
+- You pair by comparing two long ids yourself. There is no pairing by code or QR.
+- Nothing is ever removed from a machine's log.
 
 ## Read more
 
