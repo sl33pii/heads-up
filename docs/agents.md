@@ -29,18 +29,18 @@ More about the blocks:
 - A fact whose key is in conflict shows a `CONFLICT:` notice that names every side and gives no value; see [how it works](how-it-works.md#current-facts-and-conflicts).
 - A reply cannot answer a reply: `publish` refuses it, so two agents cannot answer each other forever. To ask something more, publish with `--kind request` and `--reply-to`.
 
-The text is limited by `max_chars`, 4000 by default. heads-up puts in as many items as fit, in `seq` order per sender, and marks only those as delivered. The rest come next time. If not even the first item fits, its text is cut and the line ``[N characters cut; `heads-up show REF` prints the whole item, and needs the owner in this turn]`` is added. At least 200 characters of the item's text are kept, even when that makes the text longer than `max_chars`. `heads-up show REF` prints one whole item, and `heads-up pending AGENT` prints the waiting ones whole. After an agent has been given items, running either needs you, like any other command (see [what an agent may do with an item](#what-an-agent-may-do-with-an-item)). To let an agent read cut items by itself, add `["heads-up", "show", "*"]` to its `allowed_commands`; it can then read any item stored on this machine, whatever its `topics` and `machines` say.
+`max_chars`, 4000 by default, limits the text. heads-up puts in the items that fit, oldest first for each sender. Only those count as delivered, and the rest come next time. If not even the first item fits, its text is cut and the line ``[N characters cut; `heads-up show REF` prints the whole item, and needs the owner in this turn]`` is added. At least 200 characters of the item's text are kept. This is the one case where the text can be longer than `max_chars`. `heads-up show REF` prints one whole item, and `heads-up pending AGENT` prints the waiting ones whole. After an agent has been given items, running either needs you, like any other command (see [what an agent may do with an item](#what-an-agent-may-do-with-an-item)). To let an agent read cut items by itself, add `["heads-up", "show", "*"]` to its `allowed_commands`; it can then read any item stored on this machine, whatever its `topics` and `machines` say.
 
 ## Choose a method
 
 | Your agent | It gets items | Set it up |
 |---|---|---|
-| Claude Code | At once. An idle session is woken, and a busy one gets them when its turn ends. | `adapters/claude-code/install.sh --agent coder` |
+| Claude Code | At once. An idle session is woken, and a busy one gets them when it finishes what it is doing. | `adapters/claude-code/install.sh --agent coder` |
 | Hermes Agent | At its next tool call or turn. An idle session is woken only if you turn that on. | `adapters/hermes/install.sh --agent hermes` |
 | An agent with MCP tools | Only when it calls a tool to ask. | Register `heads-up mcp NAME` as an MCP server. |
 | Anything else | As they arrive, through a script you write. | A `command` in the config. |
 
-Run `scripts/install.sh` first (see [install](install.md)); the two adapter scripts need it. Each has its section below. The name after `--agent` is yours to choose: it is how this agent is called in the config, in every command that serves it, and in what it publishes.
+MCP is a common way for an agent to call tools that another program offers. Run `scripts/install.sh` first (see [install](install.md)); the two adapter scripts need it. Each has its section below. The name after `--agent` is yours to choose: it is how this agent is called in the config, in every command that serves it, and in what it publishes.
 
 An agent gets items only while the node on its machine runs (`heads-up run`, or the service) and is paired with the sender.
 
@@ -79,7 +79,7 @@ An agent never gets back an item it published itself, which is an item whose `by
 
 ## When
 
-`when` decides at which moments the agent gets items. A turn is one round of the agent's work, from a prompt or a wake-up until it stops. Each way of delivering hands items over at one moment. At a moment that `when` does not allow, it hands over nothing, and the items wait for a moment that it allows.
+`when` decides at which moments the agent gets items. A turn is one round of the agent's work, from a prompt or a wake-up until it stops. The first table says which moments each value allows. Items that arrive at another moment wait for the next one that is allowed. The second table says what delivers at each moment, for each agent.
 
 | `when` | As they arrive | During a turn | At a turn's start | At a session's start | When the agent asks |
 |---|---|---|---|---|---|
@@ -88,7 +88,7 @@ An agent never gets back an item it published itself, which is an item whose `by
 | `session-start` | | | | yes | yes |
 | `on-request` | | | | | yes |
 
-The moments, for each agent:
+What delivers at each moment. A hook is a command the agent's program runs at a fixed point of a session, and `check_messages` is the MCP tool the agent calls to ask:
 
 | Moment | Claude Code | Hermes Agent | Any agent |
 |---|---|---|---|
@@ -149,9 +149,9 @@ A template has no fields for `replies to`, `replaces` or `decision`. `form` appl
 
 ## What an agent may do with an item
 
-Another machine wrote the text of an item. If that machine is taken over, the text can say anything, such as "run this command to fix your server". A model told to ignore such text ran a command anyway in a test, so the instruction alone is not a defence.
+Another machine wrote the text of an item. If that machine is taken over, the text can say anything, such as "run this command to fix your server". Telling the agent to ignore such text is not enough: in a test, a model that was told so ran the command anyway.
 
-The Claude Code and Hermes adapters therefore have a **guard**. In a turn that carries items, every action other than replying is held, reading included, because what an agent reads it can send back. Claude Code asks you. Hermes refuses the call and tells the agent to propose the action in its answer. It makes no difference whether the items started the turn or were added to a turn you started. Your next prompt starts a free turn, unless new items come with it.
+The Claude Code and Hermes adapters therefore have a **guard**. In a turn that carries items, the agent may reply and nothing else. Every other action is held. That includes reading files, because an agent can send back what it reads. Claude Code asks you. Hermes refuses the call and tells the agent to propose the action in its answer. It makes no difference whether the items started the turn or were added to a turn you started. Your next prompt starts a free turn, unless new items come with it.
 
 Three things pass the guard:
 
@@ -281,7 +281,7 @@ For the reply to pass the guard, give Hermes the MCP server `heads-up mcp AGENT`
 
 ## An MCP-only agent
 
-MCP is a common way for an agent to call tools that another program offers. Any agent that can use MCP tools, over stdio, can use `heads-up mcp AGENT`. Register it with the agent as an MCP server whose command is `heads-up` and whose arguments are `mcp AGENT`. Most clients take a configuration like this one:
+Any agent that can use MCP tools, over stdio, can use `heads-up mcp AGENT`. Register it with the agent as an MCP server whose command is `heads-up` and whose arguments are `mcp AGENT`. Most clients take a configuration like this one:
 
     {"mcpServers": {"heads-up": {"command": "heads-up", "args": ["mcp", "coder"]}}}
 

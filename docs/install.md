@@ -7,15 +7,17 @@ The first part is six steps, in order. The second part is reference: [when it do
 Four words come up all the time:
 
 - The **node** is the heads-up program that runs in the background on each machine. It finds the other machines and exchanges items with them.
-- A **device id** is 64 hex digits that name one machine. This page shortens ids to 8 digits and `…`; the commands need the whole id.
+- A **device id** is 64 hex digits that name one machine. This page shortens ids to 8 digits and `…`. Where a command here shows `3fb2b57f…`, type the whole id.
 - An **item** is one message: a fact, a request or a reply.
 - A **topic** is a one-word label on an item, such as `deploy`. You choose which topics a machine may send.
 
 ## Before you start
 
-- Both machines run Linux and have a Rust toolchain and python3. There is no release binary yet, so the script builds from source.
+- Both machines run Linux and have a Rust toolchain (`cargo`, from [rustup.rs](https://rustup.rs)) and python3, which the scripts use. There is no release binary yet, so the script builds from source.
 - Both are on the same local network, such as two computers behind one home router. The nodes find each other with a UDP broadcast, and a broadcast does not cross a router.
-- You have this repository on both machines.
+- You have cloned this repository on both machines. Run the scripts from its top folder, which this page calls the repository root.
+
+In the examples, the word before `$` says on which machine to type.
 
 ## 1. Install
 
@@ -30,7 +32,7 @@ The script does three things:
 2. With `--name`, it runs `heads-up init laptop`, which gives the machine its id and creates the folder `~/.heads-up`. It does nothing if the machine already has one.
 3. With `--service`, it writes a systemd user unit that runs the node (`~/.local/bin/heads-up run`), and enables and starts it.
 
-Then it prints the device id and what is left for you, with the commands to run. This is its output on a new machine, with the id shortened and your home folder written as `~`:
+Then it prints the device id and what is left for you, with the commands to run. This is its output on a new machine with the repository in `~/heads-up`. The id is shortened here, and the script prints all 64 digits. Your home folder is written as `~`:
 
     This machine is laptop, device id 3fb2b57f…
 
@@ -63,7 +65,7 @@ On `server`, with the id that `laptop` printed:
 
     server$ heads-up approve 3fb2b57f… laptop
 
-One side alone is not enough. The name after the id is one word, and only this machine uses it for that device. If you leave it out, the first 8 digits of the id are the name. You do not restart the node after `approve`.
+One side alone is not enough. The word after the id is a name you choose for that machine. It is one word, and it is only used on the machine where you typed it. If you leave it out, the first 8 digits of the id are the name. You do not restart the node after `approve`.
 
 ## 3. Open two ports
 
@@ -98,7 +100,7 @@ A new machine shares nothing: `heads-up publish` refuses every topic until you s
     laptop$ heads-up share deploy
     server$ heads-up share deploy
 
-A topic is one word, and `"*"` shares every topic. `heads-up unshare deploy` takes it back.
+`share` prints nothing when it works, and `heads-up status` then lists the topic after `shared:`. A topic is one word, and `"*"` shares every topic. `heads-up unshare deploy` takes it back.
 
 ## 5. Send a first item
 
@@ -107,7 +109,7 @@ On `laptop`, publish an item. `--agent` names who says it, here an agent called 
     laptop$ heads-up publish --agent coder --topic deploy "The staging database moved to port 5433."
     1
 
-`publish` prints the item's number in the log of `laptop`, its `seq`. The node sends it at once. On `server`, ask for it by its ref: the first digits of the id of `laptop`, a colon and the `seq`.
+`publish` prints the item's number in the log of `laptop`, its `seq`. The node sends it at once. Nothing shows on `server` by itself, because no agent is connected yet, so ask for the item. You name it by its ref, which is the first 8 digits of the id of `laptop`, a colon and the `seq`:
 
     server$ heads-up show 3fb2b57f:1
     {"from":"3fb2b57f…","seq":1,"item":{"stated_at":"2026-12-17T21:49:36Z","by":"coder on laptop","topic":"deploy","kind":"fact","replaces":[],"text":"The staging database moved to port 5433."}}
@@ -121,7 +123,7 @@ Answer from `server` with the same ref. Any prefix of a paired machine's id work
     server$ heads-up publish --agent coder --topic deploy --reply-to 3fb2b57f:1 "Thanks, updated the connection string."
     1
 
-On `laptop`, `heads-up show ee8b8806:1` prints the answer. The two machines now exchange items.
+On `laptop`, `heads-up show ee8b8806:1` prints the answer in the same form, with `"kind":"reply"`. The two machines now exchange items.
 
 So far you did by hand what an agent does. To have an agent on `server` get the item in its session and answer by itself, go on to [Connect an agent](agents.md): Claude Code and Hermes Agent have an install script each.
 

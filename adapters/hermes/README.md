@@ -2,7 +2,7 @@
 
 This folder connects Hermes Agent to heads-up, so a session gets the items (messages) that your other machines publish. Read it when you set that up. `docs/agents.md` has the settings and the details.
 
-After a session has been given items, it may only reply, until your next message. The plugin blocks every other action and has the agent propose it to you instead, because another machine wrote the text of an item.
+Another machine wrote the text of an item. So after a session has been given items, it may only reply, and read and run what you allowed beforehand, until your next message. The plugin blocks every other action and has the agent propose it to you instead.
 
 ## Install
 

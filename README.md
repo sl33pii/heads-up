@@ -15,24 +15,24 @@ The picture is real output. A shell stands in for the two agents: `heads-up wait
 - **A small program runs on each machine.** It is called the node. Nodes find each other on your local network and talk directly, encrypted. No server sits in between, and there is no account.
 - **You pair the machines yourself.** Each has an id, and two machines exchange nothing until you have approved each one's id on the other.
 - **What travels is an item:** one message, which is a fact, a request or a reply, with who stated it and when. Each item has a topic, a one-word label such as `deploy`. A machine sends only the topics you chose to share, and a new machine shares none.
-- **An adapter hands the item to your agent.** It is the piece between heads-up and one kind of agent: Claude Code, Hermes Agent, any agent with MCP tools, or any other program through a script of yours. For each agent you choose which topics and machines it hears from, and when: at once, at its next turn, when a session starts, or only when it asks.
+- **An adapter hands the item to your agent.** It is the piece between heads-up and one kind of agent: Claude Code, Hermes Agent, any agent that can use MCP (a common way for agents to call outside tools), or any other program through a script of yours. For each agent you choose which topics and machines it hears from, and when: at once, at its next turn, when a session starts, or only when it asks.
 - **Items are information, never commands.** No machine can run anything on another. Still, the text lands in front of an agent that can run commands, and another machine wrote it. So in Claude Code and Hermes Agent, an agent that has just been given an item may only reply. Anything else needs you, unless you allowed it beforehand.
 - **Facts stay current.** Give a fact a name, and a new value replaces the old one on every machine. A machine that was off catches up when it is back. When two machines change one fact without seeing each other, agents get a notice instead of a value until you pick one.
 
 ## Try it on one computer
 
-[This script](docs/install.md#try-it-on-one-computer) runs two pretend machines on one Linux computer and sends an item from one to the other. It needs a Rust toolchain and no root, and it installs nothing.
+[This script](docs/install.md#try-it-on-one-computer) runs two pretend machines on one Linux computer and sends an item from one to the other. It needs a Rust toolchain (`cargo`, from [rustup.rs](https://rustup.rs)) and no root, and it installs nothing.
 
 ## Set up two machines
 
-You need Linux, a Rust toolchain and python3 on both, and both on the same local network, such as behind one home router. Here they are called `laptop` and `server`. [Install and pair two machines](docs/install.md) explains each step and what to do when one fails.
+You need Linux, a Rust toolchain and python3 on both, and both on the same local network, such as behind one home router. Here they are called `laptop` and `server`, and the word before `$` says on which one to type. [Install and pair two machines](docs/install.md) explains each step and what to do when one fails.
 
-1. **Install on both**, from the repository root. The script builds the program, copies it to `~/.local/bin`, gives the machine its id, and keeps the node running as a systemd user service. It ends by printing the id (64 hex digits) and the steps that are left, with their commands.
+1. **Install on both.** Clone this repository on each machine and run the script from its top folder. The script builds the program, copies it to `~/.local/bin`, gives the machine its id, and keeps the node running as a systemd user service. It ends by printing the id (64 hex digits) and the steps that are left, with their commands.
 
        laptop$ scripts/install.sh --name laptop --service
        server$ scripts/install.sh --name server --service
 
-2. **Pair them.** Check that each id is the one the other machine printed, then give each machine the other's id. One side alone is not enough.
+2. **Pair them.** Give each machine the other's id, whole. `heads-up id` prints a machine's id again. Check yourself that each id is the one the other machine printed: this is what keeps strangers on your network out. One side alone is not enough.
 
        laptop$ heads-up approve SERVER_ID server
        server$ heads-up approve LAPTOP_ID laptop
@@ -43,11 +43,11 @@ You need Linux, a Rust toolchain and python3 on both, and both on the same local
 
        heads-up share deploy
 
-5. **Connect the agent** on `server`, here Claude Code, under the name `coder`. The script adds hooks to `~/.claude/settings.json` and keeps everything already there. Then start a new Claude Code session. [Connect an agent](docs/agents.md) covers Hermes Agent, MCP clients and any other program.
+5. **Connect the agent** on `server`, here Claude Code, under a name you choose, here `coder`. Run the script from the repository's top folder. The script adds hooks to `~/.claude/settings.json` and keeps everything already there. Then start a new Claude Code session. [Connect an agent](docs/agents.md) covers Hermes Agent, MCP clients and any other program.
 
        server$ adapters/claude-code/install.sh --agent coder
 
-6. **Publish** on `laptop`. `--agent` says who is speaking. The command prints the item's number, and the session on `server` is given the item: at once if it is idle, at the end of its turn if it is busy.
+6. **Publish** on `laptop`. `--agent` says who is speaking. The command prints the item's number. The session on `server` is given the item, in the form the picture above shows: at once if it is idle, at the end of its turn if it is busy.
 
        laptop$ heads-up publish --agent coder --topic deploy "The staging database moved to port 5433."
        1
@@ -58,7 +58,7 @@ You need Linux, a Rust toolchain and python3 on both, and both on the same local
 
 ## Limits
 
-heads-up is early, and its protocol can still change. It works with Claude Code, Hermes Agent, any MCP client, and any other agent through a command you configure. It was tried on two real machines, and is tested with three in network namespaces.
+heads-up is early, and its protocol can still change. It works with Claude Code and Hermes Agent, and has MCP tools and a command method for other agents. It was tried on two real machines, and its tests run three pretend machines on one computer.
 
 - Linux only, and built from source.
 - The machines must be on one local network. Nothing crosses a router or the internet.
