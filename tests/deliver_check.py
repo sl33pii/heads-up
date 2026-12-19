@@ -905,6 +905,7 @@ assert event(home, "Stop", "s") == "", "items a session took with check_messages
 assert "asked for" in json.loads(event(home, "Stop", "t"))["reason"], "another session still gets them"
 receive(home, entry(2, "asked for again"))
 event(home, "PreToolUse", "t", tool_name="mcp__heads_up__check_messages", tool_input={})
+time.sleep(0.05)
 event(home, "PreToolUse", "s", tool_name="mcp__heads_up__check_messages", tool_input={})
 m = Server(home, "coder")
 assert "asked for again" in m.tool("check_messages")[0]
