@@ -89,4 +89,4 @@ The pictures come from the real program: [docs/images/make.py](docs/images/make.
 
 ## License
 
-[Apache 2.0](LICENSE).
+[MIT](LICENSE).

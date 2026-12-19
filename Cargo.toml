@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Share context between AI agents on different machines, peer to peer"
-license = "Apache-2.0"
+license = "MIT"
 
 [dependencies]
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
