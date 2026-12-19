@@ -1,14 +1,13 @@
 # heads-up
 
-Lets the AI agents on your machines tell each other what changed, so you do not have to carry the news.
+Lets the AI agents on your machines tell each other what changed. Each agent ends up with the current facts, and you decide what it may do with text from another machine.
 
-An agent knows its own session and its own machine. Run agents on two computers, and you are the only link between them:
+Run agents on two computers, and you are the only link between them. Passing a message from one to the other is not enough: it may be out of date by the time it is read, and it is text from another machine in front of an agent that can run commands. heads-up is built around those two problems:
 
-- **A change on one machine does not reach the other.** In a session on your laptop, the staging database moves to port 5433. The agent on the server keeps using the old port until something breaks.
-- **You carry the messages.** One agent asks something only the other machine can answer, so you copy the question into one terminal and the answer back into the other.
-- **Whoever was away never hears.** An agent that was not running, or a machine that was off, comes back knowing only what it knew before.
+- **Current facts.** In a session on your laptop, the staging database moves to port 5433. Give that fact a name, and the new value replaces the old one on every paired machine. An agent that was away is given the current value, not the history. When two machines change one fact without seeing each other, agents get a notice instead of a value until you pick one.
+- **Safe delivery.** Nothing leaves a machine unless someone published it under a topic you chose to share, and only machines you paired exchange anything. In Claude Code and Hermes Agent, an agent that has just been given a message from another machine may only reply. Anything else needs you, unless you allowed it beforehand.
 
-With heads-up, you or your agent say it once on the laptop. A moment later the agent on the server has it in its open session, marked as information from `laptop`. It can answer, and the answer comes back the same way. An agent or a machine that was away catches up when it is back.
+You or your agent say it once on the laptop. A moment later the agent on the server has it in its open session, marked as information from `laptop`. It can answer, and the answer comes back the same way. Nobody copies anything between terminals.
 
 To see it work, [run two pretend machines on one computer](#try-it-on-one-computer), which installs nothing. To use it, [set up two machines](#set-up-two-machines).
 
@@ -18,13 +17,13 @@ The picture is real output. A shell stands in for the two agents: `heads-up wait
 
 ## What you get
 
-- **Items reach sessions that are already open.** An idle Claude Code session is woken with the item, and a busy one gets it when its turn ends. A Hermes Agent session gets it at its next tool call or turn. Nobody pastes anything.
-- **No server and no account.** A small program runs on each machine. It is called the node. Nodes find each other on your local network and talk directly, encrypted.
-- **Only the machines you paired.** Each machine has an id, and two machines exchange nothing until you have approved each one's id on the other.
+- **Facts stay current.** Publish a fact with `--key NAME`, and its new value replaces the old one. An agent that never had the old value is never given it. A conflict holds that one fact only. You settle it with `heads-up pick` or in the terminal view, or you set a rule beforehand that says which machine wins.
 - **Only what you chose to share.** What travels is an item: one message, which is a fact, a request or a reply, with who stated it and when. Each item has a topic, a one-word label such as `deploy`. A machine sends only the topics you chose to share, and a new machine shares none. The node reads no files or transcripts by itself, and `heads-up publish` refuses text that looks like a credential.
+- **Only the machines you paired.** Each machine has an id, and two machines exchange nothing until you have approved each one's id on the other.
+- **An agent that was given an item may only reply.** No machine can run anything on another, and items are shown as information, never commands. Still, a model may follow text it was told to ignore. So the Claude Code and Hermes Agent adapters have a guard: in a turn that carries an item, every action other than replying is held, reading files included. Claude Code asks you, and Hermes refuses the action and tells the agent to propose it. You can allow reads under folders you list and a few exact commands. The guard limits what the agent does, not what it believes: a paired machine can still send false text. The [threat model](docs/threat-model.md) lists what is not covered.
+- **Items reach sessions that are already open.** An idle Claude Code session is woken with the item, and a busy one gets it when its turn ends. A Hermes Agent session gets it at its next tool call or turn. Nobody pastes anything.
 - **One channel for different agents.** An adapter hands the item to your agent. It is the piece between heads-up and one kind of agent: Claude Code, Hermes Agent, any agent that can use MCP (a common way for agents to call outside tools), or any other program through a script of yours. The sender does not need to know which agent is on the other machine. For each agent you choose which topics and machines it hears from, and when: at once, at its next turn, when a session starts, or only when it asks.
-- **Items are information, never commands.** No machine can run anything on another. Still, the text lands in front of an agent that can run commands, and another machine wrote it. So in Claude Code and Hermes Agent, an agent that has just been given an item may only reply. Anything else needs you, unless you allowed it beforehand.
-- **Facts stay current.** Give a fact a name, and a new value replaces the old one on every machine. A machine that was off catches up when it is back. When two machines change one fact without seeing each other, agents get a notice instead of a value until you pick one.
+- **No server and no account.** A small program runs on each machine. It is called the node. Nodes find each other on your local network and talk directly, encrypted.
 
 ## Try it on one computer
 
@@ -67,9 +66,10 @@ You need Linux, a Rust toolchain and python3 on both, and both on the same local
 
 heads-up is early, and its protocol can still change. It works with Claude Code and Hermes Agent, and has MCP tools and a command method for other agents. It was tried on two real machines, and its tests run three pretend machines on one computer.
 
-- Linux only, and built from source.
+- Linux only. [Releases](https://github.com/sl33pii/heads-up/releases) have binaries for x86_64 and arm64.
 - The machines must be on one local network. Nothing crosses a router or the internet.
 - You pair by comparing two long ids yourself. There is no pairing by code or QR.
+- Only the Claude Code and Hermes Agent adapters have the guard. With the MCP tools alone or a script of yours, the agent's own permissions and your script decide.
 - Nothing is ever removed from a machine's log.
 
 ## Read more
