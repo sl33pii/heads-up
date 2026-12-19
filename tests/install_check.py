@@ -1,4 +1,4 @@
-import json, os, shlex, subprocess as sp, sys, tempfile
+import json, os, shlex, shutil, subprocess as sp, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = tempfile.mkdtemp()
@@ -271,5 +271,16 @@ assert snapshot() == before
 config = load(".heads-up/config.json")
 assert config["shared_topics"] == ["deploy"] and config["agents"]["scribe"] == {"topics": ["deploy"], "allowed_paths": ["/srv/notes"], "allowed_commands": [["curl", "-s", "http://127.0.0.1:9000/*"]]}
 assert open(f"{HOME}/.heads-up/approved").read() == approved
+
+PACKED = f"{WORK}/packed"
+shutil.copytree(f"{ROOT}/scripts", f"{PACKED}/scripts")
+shutil.copy2(HEADS_UP, f"{PACKED}/heads-up")
+with open(f"{FAKES}/cargo", "w") as f:
+    f.write("#!/bin/sh\necho 'a packaged install must not build' >&2\nexit 1\n")
+os.chmod(f"{FAKES}/cargo", 0o755)
+os.remove(HEADS_UP)
+done = sp.run([f"{PACKED}/scripts/install.sh"], env=ENV, capture_output=True, text=True, timeout=600)
+assert done.returncode == 0 and f"installed {HEADS_UP}" in done.stdout, done.stdout + done.stderr
+assert os.access(HEADS_UP, os.X_OK)
 
 print("install: ok")

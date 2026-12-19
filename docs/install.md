@@ -13,9 +13,9 @@ Four words come up all the time:
 
 ## Before you start
 
-- Both machines run Linux and have a Rust toolchain (`cargo`; see [install Rust](https://www.rust-lang.org/tools/install)) and python3, which the scripts use. There is no release binary yet, so the script builds from source.
+- Both machines run Linux and have python3, which the scripts use.
 - Both are on the same local network, such as two computers behind one home router. The nodes find each other with a UDP broadcast, and a broadcast does not cross a router.
-- You have cloned this repository on both machines. Run the scripts from its top folder, which this page calls the repository root.
+- Both machines have heads-up's files, in one of two ways. Either unpack a [release](https://github.com/sl33pii/heads-up/releases) for your processor (`uname -m` prints `x86_64` or `aarch64`), or clone this repository, which also needs a Rust toolchain (`cargo`; see [install Rust](https://www.rust-lang.org/tools/install)). Run the scripts from the top folder of either one, which this page calls the repository root.
 
 In the examples, the word before `$` says on which machine to type.
 
@@ -28,7 +28,7 @@ On each machine, from the repository root, with the name the other machine will 
 
 The script does three things:
 
-1. It builds the program with `cargo build --locked --release` and copies it to `~/.local/bin/heads-up`.
+1. It copies the program to `~/.local/bin/heads-up`. In a clone, it first builds it with `cargo build --locked --release`.
 2. With `--name`, it runs `heads-up init laptop`, which gives the machine its id and creates the folder `~/.heads-up`. It does nothing if the machine already has one.
 3. With `--service`, it writes a systemd user unit that runs the node (`~/.local/bin/heads-up run`), and enables and starts it.
 

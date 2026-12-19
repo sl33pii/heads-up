@@ -28,14 +28,18 @@ if [ "$service" = yes ]; then
 fi
 
 echo "heads-up:"
-(cd "$repo" && cargo build --locked --release --quiet)
-say "built $repo/target/release/heads-up"
+built="$repo/heads-up"
+if [ ! -x "$built" ]; then
+    (cd "$repo" && cargo build --locked --release --quiet)
+    built="$repo/target/release/heads-up"
+    say "built $built"
+fi
 binary_changed=no
-if cmp -s "$repo/target/release/heads-up" "$heads_up"; then
+if cmp -s "$built" "$heads_up"; then
     say "$heads_up is up to date"
 else
     mkdir -p "$bin_dir"
-    cp "$repo/target/release/heads-up" "$heads_up.new"
+    cp "$built" "$heads_up.new"
     chmod 755 "$heads_up.new"
     mv -f "$heads_up.new" "$heads_up"
     binary_changed=yes
