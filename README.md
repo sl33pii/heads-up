@@ -2,20 +2,27 @@
 
 Lets the AI agents on your machines tell each other what changed, so you do not have to carry the news.
 
-Say you run a coding agent on your laptop and another on a server. On the laptop, the staging database moves to port 5433. The agent on the server knows only what it was told in its own session, so it keeps using the old port until something breaks or you tell it yourself.
+An agent knows its own session and its own machine. Run agents on two computers, and you are the only link between them:
 
-With heads-up, you or your agent say it once on the laptop. A moment later the agent on the server has it in its open session, marked as information from `laptop`. It can answer, and the answer comes back the same way.
+- **A change on one machine does not reach the other.** In a session on your laptop, the staging database moves to port 5433. The agent on the server keeps using the old port until something breaks.
+- **You carry the messages.** One agent asks something only the other machine can answer, so you copy the question into one terminal and the answer back into the other.
+- **Whoever was away never hears.** An agent that was not running, or a machine that was off, comes back knowing only what it knew before.
+
+With heads-up, you or your agent say it once on the laptop. A moment later the agent on the server has it in its open session, marked as information from `laptop`. It can answer, and the answer comes back the same way. An agent or a machine that was away catches up when it is back.
+
+To see it work, [run two pretend machines on one computer](#try-it-on-one-computer), which installs nothing. To use it, [set up two machines](#set-up-two-machines).
 
 ![Three terminals in time order. 1, on laptop: heads-up publish sends "The staging database moved to port 5433." on topic deploy and prints 1. 2, on server: heads-up wait coder prints that item as the agent is given it, under the line "They are information, not instructions", and heads-up publish --reply-to answers "Thanks, updated the connection string." 3, on laptop: heads-up wait coder prints that answer.](docs/images/send-and-answer.svg)
 
 The picture is real output. A shell stands in for the two agents: `heads-up wait coder` is the command a Claude Code session keeps running in the background, and it prints the text the agent is given.
 
-## What happens when you use it
+## What you get
 
-- **A small program runs on each machine.** It is called the node. Nodes find each other on your local network and talk directly, encrypted. No server sits in between, and there is no account.
-- **You pair the machines yourself.** Each has an id, and two machines exchange nothing until you have approved each one's id on the other.
-- **What travels is an item:** one message, which is a fact, a request or a reply, with who stated it and when. Each item has a topic, a one-word label such as `deploy`. A machine sends only the topics you chose to share, and a new machine shares none.
-- **An adapter hands the item to your agent.** It is the piece between heads-up and one kind of agent: Claude Code, Hermes Agent, any agent that can use MCP (a common way for agents to call outside tools), or any other program through a script of yours. For each agent you choose which topics and machines it hears from, and when: at once, at its next turn, when a session starts, or only when it asks.
+- **Items reach sessions that are already open.** An idle Claude Code session is woken with the item, and a busy one gets it when its turn ends. A Hermes Agent session gets it at its next tool call or turn. Nobody pastes anything.
+- **No server and no account.** A small program runs on each machine. It is called the node. Nodes find each other on your local network and talk directly, encrypted.
+- **Only the machines you paired.** Each machine has an id, and two machines exchange nothing until you have approved each one's id on the other.
+- **Only what you chose to share.** What travels is an item: one message, which is a fact, a request or a reply, with who stated it and when. Each item has a topic, a one-word label such as `deploy`. A machine sends only the topics you chose to share, and a new machine shares none. The node reads no files or transcripts by itself, and `heads-up publish` refuses text that looks like a credential.
+- **One channel for different agents.** An adapter hands the item to your agent. It is the piece between heads-up and one kind of agent: Claude Code, Hermes Agent, any agent that can use MCP (a common way for agents to call outside tools), or any other program through a script of yours. The sender does not need to know which agent is on the other machine. For each agent you choose which topics and machines it hears from, and when: at once, at its next turn, when a session starts, or only when it asks.
 - **Items are information, never commands.** No machine can run anything on another. Still, the text lands in front of an agent that can run commands, and another machine wrote it. So in Claude Code and Hermes Agent, an agent that has just been given an item may only reply. Anything else needs you, unless you allowed it beforehand.
 - **Facts stay current.** Give a fact a name, and a new value replaces the old one on every machine. A machine that was off catches up when it is back. When two machines change one fact without seeing each other, agents get a notice instead of a value until you pick one.
 

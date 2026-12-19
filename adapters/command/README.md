@@ -10,7 +10,7 @@ In `config.json` in the heads-up home, give an agent a `command`:
       "name": "laptop",
       "agents": {
         "assistant": {
-          "topics": ["model-server"],
+          "topics": ["deploy"],
           "machines": ["*"],
           "max_chars": 8000,
           "timeout_secs": 600,
