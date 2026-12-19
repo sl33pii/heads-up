@@ -5,21 +5,44 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 HEADS_UP = os.environ.get("HEADS_UP_BIN") or shutil.which("heads-up") or os.path.expanduser("~/.local/bin/heads-up")
 FOUND_BY_NAME = shutil.which("heads-up") is not None
 AGENT = os.environ.get("HEADS_UP_AGENT", "hermes")
 HEADER = "heads-up: new items from paired machines."
 FREE_TOOLS = set(os.environ.get("HEADS_UP_FREE_TOOLS", "mcp__heads_up__publish").split(","))
-turns_with_peer_items = set()
+marks = sys.modules.setdefault("heads_up_hermes_marks", types.ModuleType("heads_up_hermes_marks"))
+turns_with_peer_items = vars(marks).setdefault("turns_with_peer_items", set())
+sessions_with_peer_items = vars(marks).setdefault("sessions_with_peer_items", set())
+owner_turns = vars(marks).setdefault("owner_turns", set())
 
 
-def note_who_started(turn_id=None, user_message=None, **_):
+def mark(turn_id, session_id):
+    turns_with_peer_items.add(turn_id)
+    sessions_with_peer_items.add(session_id)
+
+
+def note_who_started(turn_id=None, session_id=None, user_message=None, **_):
     if isinstance(user_message, str) and user_message.startswith(HEADER):
-        turns_with_peer_items.add(turn_id)
+        mark(turn_id, session_id)
 
 
-def guard_peer_turn(tool_name=None, args=None, turn_id=None, **_):
+def follow_compaction(session_id=None, old_session_id=None, **_):
+    if old_session_id in sessions_with_peer_items:
+        sessions_with_peer_items.add(session_id)
+
+
+def asks_for_items(tool_name, args):
+    return str(tool_name).endswith("check_messages") or (tool_name == "tool_call" and "check_messages" in str(args))
+
+
+def guard_peer_turn(tool_name=None, args=None, turn_id=None, session_id=None, **_):
+    if turn_id not in owner_turns:
+        if asks_for_items(tool_name, args):
+            return {"action": "block", "message": "Not run: only the session the owner talks to takes items from paired machines."}
+        if session_id in sessions_with_peer_items:
+            turns_with_peer_items.add(turn_id)
     if turn_id not in turns_with_peer_items or tool_name in FREE_TOOLS or is_allowed_command(tool_name, args) or is_readable(tool_name, args):
         return None
     if os.environ.get("HEADS_UP_GUARD") == "ask":
@@ -55,10 +78,9 @@ def is_readable(tool_name, args):
     return heads_up_agrees("readable", path)
 
 
-def note_items_in_result(tool_name=None, args=None, result=None, turn_id=None, **_):
-    asked = str(tool_name).endswith("check_messages") or (tool_name == "tool_call" and "check_messages" in str(args))
-    if asked and HEADER in str(result):
-        turns_with_peer_items.add(turn_id)
+def note_items_in_result(tool_name=None, args=None, result=None, turn_id=None, session_id=None, **_):
+    if asks_for_items(tool_name, args) and HEADER in str(result):
+        mark(turn_id, session_id)
 
 
 def items_at(moment):
@@ -66,20 +88,25 @@ def items_at(moment):
     return json.loads(output or "{}").get("context")
 
 
-def append_new_items(result=None, turn_id=None, **_):
+def append_new_items(result=None, turn_id=None, session_id=None, **_):
+    if turn_id not in owner_turns:
+        return None
     context = items_at("mid-turn")
     if not context:
         return None
-    turns_with_peer_items.add(turn_id)
+    mark(turn_id, session_id)
     return f"{result}\n\n{context}"
 
 
-def add_items_at_turn_start(turn_id=None, is_first_turn=False, **_):
+def add_items_at_turn_start(turn_id=None, session_id=None, is_first_turn=False, platform=None, **_):
+    if platform == "subagent":
+        return None
+    owner_turns.add(turn_id)
     moments = ["session-start", "turn-start"] if is_first_turn else ["turn-start"]
     context = next(filter(None, map(items_at, moments)), None)
     if not context:
         return None
-    turns_with_peer_items.add(turn_id)
+    mark(turn_id, session_id)
     return {"context": context}
 
 
@@ -109,6 +136,7 @@ def register(ctx):
         ctx.register_hook("pre_llm_call", note_who_started)
         ctx.register_hook("pre_tool_call", guard_peer_turn)
         ctx.register_hook("transform_tool_result", note_items_in_result)
+        ctx.register_hook("post_compaction", follow_compaction)
     ctx.register_hook("pre_llm_call", add_items_at_turn_start)
     if os.environ.get("HEADS_UP_WAKE") != "inject":
         ctx.register_hook("transform_tool_result", append_new_items)

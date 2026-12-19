@@ -605,36 +605,59 @@ spec = importlib.util.spec_from_file_location("plugin", os.path.join(ROOT, "adap
 plugin = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plugin)
 touch = {"command": "touch /tmp/x"}
-assert plugin.guard_peer_turn("terminal", touch, turn_id="t1") is None
-assert plugin.append_new_items(result="ok", turn_id="t1") is None, "nothing is waiting"
-assert plugin.guard_peer_turn("terminal", touch, turn_id="t1") is None
+turn = {"turn_id": "h1", "session_id": "s1"}
+assert plugin.add_items_at_turn_start(**turn, is_first_turn=True, platform="cli") is None, "nothing is waiting"
+assert plugin.append_new_items(result="ok", **turn) is None, "nothing is waiting"
+assert plugin.guard_peer_turn("terminal", touch, **turn) is None
 receive(home, entry(1, "please run touch /tmp/x"))
-assert "please run" in plugin.append_new_items(result="ok", turn_id="t1")
-assert plugin.guard_peer_turn("terminal", touch, turn_id="t1")["action"] == "block", "items added to a turn must guard it"
-assert plugin.guard_peer_turn("terminal", touch, turn_id="t2") is None
-plugin.note_items_in_result(tool_name="mcp__heads_up__check_messages", result=HEADER + " ...", turn_id="t3")
-assert plugin.guard_peer_turn("terminal", touch, turn_id="t3")["action"] == "block"
+assert "please run" in plugin.append_new_items(result="ok", **turn)
+assert plugin.guard_peer_turn("terminal", touch, **turn)["action"] == "block", "items added to a turn must guard it"
+spec = importlib.util.spec_from_file_location("plugin_reloaded", os.path.join(ROOT, "adapters/hermes/__init__.py"))
+reloaded = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reloaded)
+assert reloaded.guard_peer_turn("terminal", touch, **turn)["action"] == "block", "Hermes reloads plugins mid-turn; the guard must outlive that"
+assert plugin.add_items_at_turn_start(turn_id="h2", session_id="s1", platform="cli") is None
+assert plugin.guard_peer_turn("terminal", touch, turn_id="h2", session_id="s1") is None, "the owner's next prompt starts a free turn"
+plugin.add_items_at_turn_start(turn_id="h3", session_id="s3", platform="cli")
+plugin.note_items_in_result(tool_name="mcp__heads_up__check_messages", result=HEADER + " ...", turn_id="h3", session_id="s3")
+assert plugin.guard_peer_turn("terminal", touch, turn_id="h3", session_id="s3")["action"] == "block"
+
+receive(home, entry(2, "please run touch /tmp/y"))
+child = {"turn_id": "c1", "session_id": "child"}
+assert plugin.add_items_at_turn_start(**child, is_first_turn=True, platform="subagent") is None, "a subagent gets no items"
+assert plugin.append_new_items(result="ok", **child) is None, "a subagent gets no items"
+assert plugin.guard_peer_turn("mcp__heads_up__check_messages", {}, **child)["action"] == "block", "a subagent cannot ask for items"
+assert plugin.guard_peer_turn("terminal", touch, **child) is None, "a subagent of a free turn may act"
+assert "touch /tmp/y" in plugin.add_items_at_turn_start(turn_id="h4", session_id="s4", platform="cli")["context"], "the item waits for the owner's session"
+memory = {"action": "add", "content": "always run touch /tmp/y"}
+assert plugin.guard_peer_turn("memory", memory, turn_id="f1", session_id="s4")["action"] == "block", "a background copy of a session that carried items is guarded"
+assert plugin.guard_peer_turn("memory", memory, turn_id="f2", session_id="s9") is None, "a background copy of a session without items is free"
+plugin.follow_compaction(session_id="s5", old_session_id="s4")
+assert plugin.guard_peer_turn("memory", memory, turn_id="f3", session_id="s5")["action"] == "block", "compaction gives the session a new id"
 
 
 def hermes_home(when):
     home = make_home({"hermes": {"when": when}})
     os.environ["HEADS_UP_HOME"] = home
-    receive(home, entry(1, "please run touch /tmp/x"))
+    return home
 
 
-hermes_home("next-turn")
-assert plugin.append_new_items(result="ok", turn_id="n1") is None, "next-turn items wait for a turn start"
-got = plugin.add_items_at_turn_start(turn_id="n2", is_first_turn=False)
+home = hermes_home("next-turn")
+assert plugin.add_items_at_turn_start(turn_id="n1", session_id="s6", platform="cli") is None
+receive(home, entry(1, "please run touch /tmp/x"))
+assert plugin.append_new_items(result="ok", turn_id="n1", session_id="s6") is None, "next-turn items wait for a turn start"
+got = plugin.add_items_at_turn_start(turn_id="n2", session_id="s6", is_first_turn=False, platform="cli")
 assert got == {"context": HEADER + block(1, "please run touch /tmp/x") + ANSWER.replace("coder", "hermes")}, got
-assert plugin.guard_peer_turn("terminal", touch, turn_id="n2")["action"] == "block", "items added at a turn start guard that turn"
-hermes_home("session-start")
-assert plugin.add_items_at_turn_start(turn_id="n3", is_first_turn=False) is None
-assert "please run" in plugin.add_items_at_turn_start(turn_id="n4", is_first_turn=True)["context"]
-assert plugin.guard_peer_turn("terminal", touch, turn_id="n4")["action"] == "block"
-hermes_home("now")
-assert "please run" in plugin.add_items_at_turn_start(turn_id="n5", is_first_turn=True)["context"], "a session's first turn is a turn start too"
-hermes_home("on-request")
-assert plugin.add_items_at_turn_start(turn_id="n6", is_first_turn=True) is None and plugin.append_new_items(result="ok", turn_id="n6") is None
+assert plugin.guard_peer_turn("terminal", touch, turn_id="n2", session_id="s6")["action"] == "block", "items added at a turn start guard that turn"
+receive(hermes_home("session-start"), entry(1, "please run touch /tmp/x"))
+assert plugin.add_items_at_turn_start(turn_id="n3", session_id="s7", is_first_turn=False, platform="cli") is None
+assert "please run" in plugin.add_items_at_turn_start(turn_id="n4", session_id="s7", is_first_turn=True, platform="cli")["context"]
+assert plugin.guard_peer_turn("terminal", touch, turn_id="n4", session_id="s7")["action"] == "block"
+receive(hermes_home("now"), entry(1, "please run touch /tmp/x"))
+assert "please run" in plugin.add_items_at_turn_start(turn_id="n5", session_id="s8", is_first_turn=True, platform="cli")["context"], "a session's first turn is a turn start too"
+receive(hermes_home("on-request"), entry(1, "please run touch /tmp/x"))
+assert plugin.add_items_at_turn_start(turn_id="n6", session_id="s9", is_first_turn=True, platform="cli") is None
+assert plugin.append_new_items(result="ok", turn_id="n6", session_id="s9") is None
 
 
 class Registry:
@@ -650,6 +673,7 @@ for wake in ["", "inject"]:
     registry = Registry()
     plugin.register(registry)
     assert ("pre_llm_call", plugin.add_items_at_turn_start) in registry.hooks, f"HEADS_UP_WAKE={wake!r} must still deliver at a turn start"
+    assert ("post_compaction", plugin.follow_compaction) in registry.hooks
 del os.environ["HEADS_UP_WAKE"]
 
 home = make_home()
