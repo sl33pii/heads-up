@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::changes::Changes;
 use crate::config::{self, Agent, When};
-use crate::deliver::{self, Moment};
+use crate::moment::{self, Moment};
 use crate::home::Home;
 use crate::inbox::{self, Pending};
 
@@ -68,7 +68,7 @@ fn serve(home: &Home, name: &str) {
             continue;
         };
         if changes.worth_a_look() {
-            for item in inbox::pending(home, &config, &id, name).unwrap_or_default() {
+            for item in inbox::pending(home, &config, &id, name, "").unwrap_or_default() {
                 if !deliver(home, name, agent, &item) {
                     thread::sleep(retry_in);
                     retry_in = (retry_in * 2).min(RETRY_AT_LEAST_EVERY);
@@ -87,7 +87,7 @@ fn serve(home: &Home, name: &str) {
 }
 
 fn may_run(agent: &Agent) -> bool {
-    deliver::allows(agent.when, Moment::Arrival)
+    moment::allows(agent.when, Moment::Arrival)
 }
 
 fn deliver(home: &Home, name: &str, agent: &Agent, item: &Pending) -> bool {
@@ -110,7 +110,7 @@ fn deliver(home: &Home, name: &str, agent: &Agent, item: &Pending) -> bool {
 
 fn mark(home: &Home, name: &str, item: &Pending) -> bool {
     let Ok(_turn) = inbox::take_turn(home, name) else { return false };
-    inbox::mark_delivered(home, name, std::slice::from_ref(&item.entry), "command").is_ok()
+    inbox::mark_delivered(home, name, "", std::slice::from_ref(&item.entry), "command").is_ok()
 }
 
 fn run(agent: &Agent, line: &str) -> Result<(), String> {

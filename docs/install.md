@@ -13,7 +13,7 @@ Four words come up all the time:
 
 ## Before you start
 
-- Both machines run Linux and have a Rust toolchain (`cargo`, from [rustup.rs](https://rustup.rs)) and python3, which the scripts use. There is no release binary yet, so the script builds from source.
+- Both machines run Linux and have a Rust toolchain (`cargo`; see [install Rust](https://www.rust-lang.org/tools/install)) and python3, which the scripts use. There is no release binary yet, so the script builds from source.
 - Both are on the same local network, such as two computers behind one home router. The nodes find each other with a UDP broadcast, and a broadcast does not cross a router.
 - You have cloned this repository on both machines. Run the scripts from its top folder, which this page calls the repository root.
 
@@ -40,7 +40,7 @@ Then it prints the device id and what is left for you, with the commands to run.
       Pair with the other machine. Compare device ids over a channel you trust, then approve on both sides:
         here:              heads-up approve OTHER_ID OTHER_NAME
         on the other one:  heads-up approve 3fb2b57f… laptop
-      Share a topic: in ~/.heads-up/config.json, set "shared_topics" to the topics this machine may publish, for example ["deploy"].
+      Share a topic this machine may publish, for example: heads-up share deploy
       Let the other machine reach UDP 21500 and TCP 21501 here, for example with firewalld:
         sudo firewall-cmd --permanent --add-port=21500/udp --add-port=21501/tcp
         sudo firewall-cmd --reload
@@ -83,19 +83,15 @@ For example with firewalld (not run while writing this page):
 
 A rule added without `--permanent` is gone after the next reboot. The ports are fixed. A machine can run one node, because two nodes would both bind them.
 
-Now check the link. On either machine, the line for the other one must say `connected`:
+Now check the link. Run `heads-up status` on either machine. The line for the other one must say `connected`:
 
-    server$ heads-up status
-    node: running, pid 4121, listening on 0.0.0.0:21501
-    machine: server ee8b8806…
     paired: laptop 3fb2b57f… connected for 3s at 10.9.0.10:21501
-    shared:
 
 If it says anything else, see [when it does not connect](#when-it-does-not-connect).
 
 ## 4. Share a topic
 
-A new machine shares nothing: `heads-up publish` refuses every topic until you share it. Share `deploy` on both machines. `laptop` needs it to send, and `server` needs it to answer.
+A new machine shares nothing: `heads-up publish` refuses every topic until you share it, and says which command shares it. Share `deploy` on both machines. `laptop` needs it to send, and `server` needs it to answer.
 
     laptop$ heads-up share deploy
     server$ heads-up share deploy

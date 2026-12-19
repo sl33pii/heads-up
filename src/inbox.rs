@@ -27,7 +27,7 @@ struct Source {
     log: PathBuf,
 }
 
-pub fn pending(home: &Home, config: &Config, own_id: &str, agent_name: &str) -> io::Result<Vec<Pending>> {
+pub fn pending(home: &Home, config: &Config, own_id: &str, agent_name: &str, reader: &str) -> io::Result<Vec<Pending>> {
     let agent = config::agent(config, agent_name)?;
     let own_voice = format!("{agent_name} on {}", config.name);
     if held(home) {
@@ -39,7 +39,7 @@ pub fn pending(home: &Home, config: &Config, own_id: &str, agent_name: &str) -> 
         if !agent.wants_machine(&source.name) {
             continue;
         }
-        let after = bookmark(home, agent_name, &source.id);
+        let after = bookmark(&home.bookmark(agent_name, reader, &source.id));
         for line in log::lines(&source.log) {
             let Ok(entry) = item::parse_entry(&line) else { continue };
             let said_by_this_agent = source.id == own_id && entry.item.by == own_voice;
@@ -58,25 +58,36 @@ pub fn take_turn(home: &Home, agent: &str) -> io::Result<File> {
     Ok(file)
 }
 
-pub fn mark_delivered(home: &Home, agent_name: &str, entries: &[Entry], method: &str) -> io::Result<()> {
+pub fn mark_delivered(home: &Home, agent_name: &str, reader: &str, entries: &[Entry], method: &str) -> io::Result<()> {
     let mut newest: BTreeMap<&str, u64> = BTreeMap::new();
     for entry in entries {
         let seq = newest.entry(&entry.from).or_insert(0);
         *seq = (*seq).max(entry.seq);
     }
     for (source, seq) in newest {
-        let path = home.bookmark(agent_name, source);
-        fs::create_dir_all(path.parent().unwrap())?;
-        let unfinished = path.with_extension("new");
-        fs::write(&unfinished, seq.to_string())?;
-        fs::rename(unfinished, path)?;
+        if !reader.is_empty() {
+            save_bookmark(&home.bookmark(agent_name, reader, source), seq)?;
+        }
+        let agent_bookmark = home.bookmark(agent_name, "", source);
+        save_bookmark(&agent_bookmark, seq.max(bookmark(&agent_bookmark)))?;
     }
     let mut record = OpenOptions::new().create(true).append(true).open(home.deliveries())?;
     let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
     for entry in entries {
-        writeln!(record, "{}", json!({"ms": ms, "agent": agent_name, "method": method, "from": entry.from, "seq": entry.seq}))?;
+        let mut line = json!({"ms": ms, "agent": agent_name, "method": method, "from": entry.from, "seq": entry.seq});
+        if !reader.is_empty() {
+            line["session"] = json!(reader);
+        }
+        writeln!(record, "{line}")?;
     }
     Ok(())
+}
+
+fn save_bookmark(path: &Path, seq: u64) -> io::Result<()> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let unfinished = path.with_extension("new");
+    fs::write(&unfinished, seq.to_string())?;
+    fs::rename(unfinished, path)
 }
 
 pub fn name_of_source(home: &Home, config: &Config, own_id: &str, id: &str) -> String {
@@ -106,6 +117,6 @@ fn younger_than(marker: &Path, limit: Duration) -> bool {
     age.is_some_and(|age| age < limit)
 }
 
-fn bookmark(home: &Home, agent_name: &str, source: &str) -> u64 {
-    fs::read_to_string(home.bookmark(agent_name, source)).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(0)
+fn bookmark(path: &Path) -> u64 {
+    fs::read_to_string(path).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(0)
 }

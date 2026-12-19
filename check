@@ -26,6 +26,11 @@ uncommitted() {
     git ls-files --others --exclude-standard -z | xargs -0 -r grep -HI '' | sed 's/^/+/'
 }
 uncommitted | .githooks/block-private-terms
+git ls-files -z -- ':!.gitignore' | xargs -0 -r grep -HI '' | sed 's/^/+/' | .githooks/block-private-terms
+if git grep -n -E '^#( |$)' -- '*.py' ':!prototypes'; then
+    echo "check: a comment alone at the top level of a Python file is a section divider; remove it" >&2
+    exit 1
+fi
 uncommitted | gitleaks stdin --redact --verbose --no-banner --log-level warn
 gitleaks git --redact --verbose --no-banner --log-level warn
 

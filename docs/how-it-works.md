@@ -6,7 +6,7 @@ This page is for someone who wants to know what happens inside heads-up, or to r
 
 Each machine keeps a log: a file it only adds lines to, one line per item (message) it published. A line is called an entry, and its number in the log is its `seq`. The node, which is the program `heads-up run`, sends its machine's log to every paired machine and keeps a copy of theirs. Nothing else travels.
 
-Each agent has a bookmark per log: the `seq` up to which it has been given the items. What lies past the bookmark waits for it. When items are handed over, the bookmark moves.
+Each agent has a bookmark per log, and so has each open Claude Code session of it: the `seq` up to which it has been given the items. What lies past the bookmark waits for it. When items are handed over, the bookmark moves.
 
 Two more words: the home is the folder `~/.heads-up`, and a peer is a paired machine.
 
@@ -14,7 +14,7 @@ Two more words: the home is the folder `~/.heads-up`, and a peer is a paired mac
 
 ```mermaid
 flowchart TD
-    A["agent on laptop runs: heads-up publish"] --> B["publish: build item, scan for secrets (publish.rs)"]
+    A["agent on laptop runs: heads-up publish"] --> B["publish: build item, scan for secrets (publish.rs, secrets.rs)"]
     B --> C["append to the own log, next seq (log.rs)<br/>laptop/log.jsonl"]
     C --> D["node tails the own log every 50 ms (node.rs)"]
     E["discovery: UDP broadcast on 21500 (discovery.rs)"] --> F["dial TCP 21501, Noise XX handshake (channel.rs)"]
@@ -24,7 +24,7 @@ flowchart TD
     D --> I["entry record over the connection"]
     I --> J["server checks and appends (node.rs)<br/>server/peers/LAPTOPID.jsonl"]
     J --> K["per agent: entries past its bookmark, filtered (inbox.rs)"]
-    K --> L["envelope for the agent's method (deliver.rs, mcp.rs, commands.rs)"]
+    K --> L["envelope for the agent's method (envelope.rs; hook.rs, wait.rs, hermes_hook.rs, mcp.rs, command_method.rs)"]
     L --> M["agent on server; bookmark moves (inbox.rs)"]
 ```
 
@@ -38,7 +38,7 @@ Everything in the diagram runs on the machine named in the step, except that the
 - `by` is `AGENT on MACHINE`, for example `coder on laptop`. The machine is the `name` in your config.
 - `--replaces` and `--reply-to` refs are resolved against your own id and the paired ids (`publish::resolve_ref`).
 
-`publish::publish` then refuses an item whose topic, key or text looks like a credential: a private key block, `password=`, `token=` and similar, or a key with a known prefix such as `AKIA` or `ghp_`. The check is a list of patterns in `item::looks_like_a_secret`. It cannot know what a secret looks like in general.
+`publish::publish` then refuses an item whose topic, key or text looks like a credential: a private key block, `password=`, `token=` and similar, or a key with a known prefix such as `AKIA` or `ghp_`. The check is a list of patterns in `secrets::looks_like_a_secret`. It cannot know what a secret looks like in general.
 
 ## 2. The own log
 
@@ -62,7 +62,7 @@ An announcement says only where a device might be. It adds no trust. When a node
 
 `Node::connect` then asks `peers::is_approved`. If the other id is not in your `approved` file, it prints a `refused` event and hangs up. That is why both sides must approve: each side checks the other.
 
-The check also runs while the link is up. The thread that sends your entries looks at `approved` every 50 ms, and `Node::store` looks again before it appends an entry. So when you run `heads-up revoke`, the link drops within a second and nothing more from that machine is stored. `peers::revoke` removes the line from `approved` and then deletes the copy of that machine's log, every agent's bookmark for it, and its `catching-up` and `blocked` marks. The inbox, the current facts and the terminal view read only approved machines' copies, so a value that one of its items replaced is current again. `peers::approve` deletes the same files before it adds a machine, and each new link reads the last `seq` from the copy again, so a machine approved a second time is caught up from its first entry.
+The check also runs while the link is up. The thread that sends your entries looks at `approved` every 50 ms, and `Node::store` looks again before it appends an entry. So when you run `heads-up revoke`, the link drops within a second and nothing more from that machine is stored. `peers::revoke` removes the line from `approved` and then deletes the copy of that machine's log, every agent's and every session's bookmark for it, and its `catching-up` and `blocked` marks. The inbox, the current facts and the terminal view read only approved machines' copies, so a value that one of its items replaced is current again. `peers::approve` deletes the same files before it adds a machine, and each new link reads the last `seq` from the copy again, so a machine approved a second time is caught up from its first entry.
 
 ## 6. Catching up by seq
 
@@ -92,7 +92,9 @@ A node that has just started, or that gets its first link back after having none
 
 The bookmark is the file `bookmarks/AGENT/SOURCEID`, which holds a number. Every agent has its own, so a slow agent holds up nobody. The source includes your own log, so two agents on one machine see each other's items.
 
-`inbox::mark_delivered` moves the bookmark to the highest `seq` handed over and appends a line per item to `deliveries.jsonl`. Most commands print first and move the bookmark second, so a crash between them repeats an item and never loses one. The MCP `check_messages` tool moves the bookmark first.
+Each open Claude Code session of an agent has its own bookmarks as well, in `bookmarks/AGENT/sessions/SESSION/`, so every session gets every item ([agents](agents.md#several-sessions)). `sessions::join` creates them at the session's first hook as a copy of the agent's, so a new session does not get older items again. With `"sessions": "one"`, the hooks and `wait` use the agent's bookmarks instead (`config::Agent::reader`). The MCP server is not told which session calls it. So the `PreToolUse` hook of a session that calls `check_messages` notes the session's process (`sessions::note_process`), and the server looks up the session that its own parent process last noted (`sessions::of_parent`). At a session's start, `sessions::forget_old` deletes the files of the agent's sessions that no hook has touched for 30 days.
+
+`inbox::mark_delivered` moves the bookmark to the highest `seq` handed over and appends a line per item to `deliveries.jsonl`. A delivery to a session moves the session's bookmark and the agent's, which stays at the highest `seq` any session took. So the paths without a session (the MCP server, the Hermes hooks and the command method) and `heads-up pending` and `status` go by the agent's bookmark, as they would with one session. Most commands print first and move the bookmark second, so a crash between them repeats an item and never loses one. The MCP `check_messages` tool moves the bookmark first.
 
 ## Current facts and conflicts
 
@@ -119,7 +121,7 @@ $ heads-up pick upload-limit 2ffe8e9c:1
 
 ## 9. The envelope
 
-The envelope is the text an agent is given: a first line that says the items are information, not instructions, then one block per item, then a line that says how to answer. `deliver::compose` builds it from the entries. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-is-given). The agent's `form` and `template` decide how each item's block looks ([agents](agents.md#form)), and its size limit `max_chars` decides how many items fit.
+The envelope is the text an agent is given: a first line that says the items are information, not instructions, then one block per item, then a line that says how to answer. `envelope::compose` builds it from the entries. The same text goes to every method except the command method, which gets the raw entry line. The exact wording is in [agents](agents.md#what-the-agent-is-given). The agent's `form` and `template` decide how each item's block looks ([agents](agents.md#form)), and its size limit `max_chars` decides how many items fit.
 
 ## 10. The agent
 
@@ -127,12 +129,12 @@ An adapter is the piece that hands the text to one kind of agent. Which one is u
 
 | Method | Command | File |
 |---|---|---|
-| Claude Code hooks | `heads-up wait AGENT`, `heads-up hook AGENT EVENT` | `deliver.rs` |
-| Hermes Agent | `heads-up hermes-hook AGENT [MOMENT]`, `heads-up wait AGENT` | `deliver.rs` |
+| Claude Code hooks | `heads-up wait AGENT`, `heads-up hook AGENT EVENT` | `wait.rs`, `hook.rs` |
+| Hermes Agent | `heads-up hermes-hook AGENT [MOMENT]`, `heads-up wait AGENT` | `hermes_hook.rs`, `wait.rs` |
 | MCP tool | `heads-up mcp AGENT` | `mcp.rs` |
-| Command | `command` in the config, run by `heads-up run` | `commands.rs` |
+| Command | `command` in the config, run by `heads-up run` | `command_method.rs` |
 
-Each of these hands items over at one moment: as they arrive, during a turn, at a turn's or a session's start, or when the agent asks. Before it reads the inbox, `deliver::allows` checks that moment against the agent's `when`, and at a moment it does not allow, the items stay where they are ([agents](agents.md#when)).
+Each of these hands items over at one moment: as they arrive, during a turn, at a turn's or a session's start, or when the agent asks. Before it reads the inbox, `moment::due` asks `moment::allows` whether the agent's `when` allows that moment, and at a moment it does not allow, the items stay where they are ([agents](agents.md#when)).
 
 The agent answers by running `heads-up publish`, or with the MCP `publish` tool, and the answer goes the other way along the same path.
 
@@ -170,12 +172,15 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 | `log.jsonl` | Your own entries. |
 | `peers/ID.jsonl` | The copy of one peer's log. |
 | `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |
-| `sessions/AGENT.SESSION.busy`, `sessions/AGENT.SESSION.peer-turn`, `sessions/AGENT.waiter` | The busy mark of a Claude Code session, the mark of a turn that carries items, and the lock that keeps one waiter per agent. |
+| `bookmarks/AGENT/sessions/SESSION/ID` | The last `seq` of source `ID` that one Claude Code session of `AGENT` received. |
+| `sessions/AGENT.SESSION.busy`, `sessions/AGENT.SESSION.peer-turn` | The busy mark of a Claude Code session, and the mark of a turn that carries items. |
+| `sessions/AGENT.SESSION.process` | The ids of the processes a Claude Code session ran in when it last called `check_messages`: the hook's parent and grandparent. |
+| `sessions/AGENT.SESSION.waiter`, `sessions/AGENT.SESSION.woken` | The lock that keeps one waiter per session, and the time the waiter last woke the session. With `"sessions": "one"`, or for a waiter without a session, they are `sessions/AGENT.waiter` and `sessions/AGENT.woken`, one per agent. |
 | `sessions/AGENT.SESSION.given-at-start` | The `SessionStart` hook handed items to this session and no prompt has come since, so its first turn is guarded. |
 | `catching-up/ID` | Exists while the node is still receiving what peer `ID` had when the link started. Agents get nothing while one exists. |
 | `peers-awaited` | Written when the node starts and when a first link comes up. Agents get nothing while it is less than 2 seconds old. The node removes it as soon as every approved peer is connected and caught up. |
 | `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |
-| `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`. |
+| `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`, and `session` when a Claude Code session took it. |
 | `status.json` | Written by the running node on every event except `received`: `node` (`pid`, `listening`, `since_ms`) and `devices`, one entry per device id with `addr`, `state` (`discovered`, `connected`, `disconnected`, `unreachable`, `refused` or `blocked`), `since_ms` and `detail` (the error or the reason). It describes the last run, so read it together with `node.lock`. |
 | `node.lock` | Locked by the running node. A second `heads-up run` on the same home stops with `another node is already running`, and a program that can take the lock knows no node is running. |
 

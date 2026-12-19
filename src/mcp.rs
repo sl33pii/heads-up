@@ -3,12 +3,14 @@ use std::io::{self, BufRead, Write};
 use serde_json::{Value, json};
 
 use crate::config::{self, When};
-use crate::deliver::{self, Answer, Moment};
+use crate::envelope::Answer;
 use crate::home::Home;
 use crate::inbox;
 use crate::item::{Kind, Ref};
+use crate::moment::{self, Moment};
 use crate::own_id;
 use crate::publish::{self, Request};
+use crate::sessions;
 
 pub fn serve(home: &Home, agent: &str) -> io::Result<()> {
     if let Ok(config) = config::load(home)
@@ -94,11 +96,13 @@ fn call_tool(home: &Home, agent: &str, request: &Value) -> Result<Value, Value> 
 }
 
 fn check_messages(home: &Home, agent: &str) -> io::Result<String> {
+    let reader = sessions::reader_of(home, agent, &sessions::of_parent(home, agent))?.unwrap_or_default();
     let _turn = inbox::take_turn(home, agent)?;
-    let Some(batch) = deliver::pending_batch(home, agent, Answer::Tool, Moment::Asked)? else {
+    sessions::join(home, agent, &reader)?;
+    let Some(batch) = moment::due(home, agent, &reader, Answer::Tool, Moment::Asked)? else {
         return Ok("No new messages.".to_string());
     };
-    inbox::mark_delivered(home, agent, &batch.entries, "mcp")?;
+    inbox::mark_delivered(home, agent, &reader, &batch.entries, "mcp")?;
     Ok(batch.text)
 }
 

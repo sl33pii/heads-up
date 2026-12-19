@@ -1,32 +1,39 @@
 mod changes;
 mod channel;
 mod clock;
-mod commands;
+mod command_method;
 mod config;
 mod decide;
-mod deliver;
 mod discovery;
+mod envelope;
 mod events;
 mod facts;
 mod guard;
+mod hermes_hook;
 mod home;
+mod hook;
 mod identity;
 mod inbox;
 mod item;
 mod log;
 mod mcp;
+mod moment;
 mod node;
+mod overview;
 mod peers;
 mod publish;
-mod report;
+mod secrets;
+mod sessions;
 mod status;
 mod topics;
 mod tui;
+mod wait;
 
 use std::io::{self, Read};
 use std::path::PathBuf;
 use std::process::exit;
 
+use facts::Facts;
 use home::Home;
 use item::{Item, Kind};
 
@@ -91,14 +98,14 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
             let revoked = peers::revoke(&home, who)?;
             println!("revoked {} {}", revoked.peer.name, revoked.peer.id);
             for (key, value) in revoked.still_current {
-                println!("still current here, taken from {}: {} = {}", revoked.peer.name, deliver::one_line(&key), deliver::one_line(&value));
+                println!("still current here, taken from {}: {} = {}", revoked.peer.name, envelope::one_line(&key), envelope::one_line(&value));
             }
         }
         ["share", topic] => topics::share(&home, topic)?,
         ["unshare", topic] => topics::unshare(&home, topic)?,
         ["run"] => {
             let _running = node::lock(&home)?;
-            commands::start(&home)?;
+            command_method::start(&home)?;
             decide::start(&home, &own_id(&home));
             node::run(home);
         }
@@ -116,16 +123,16 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
         ["pick", key, "--text", text] => println!("{}", decide::pick(&home, &own_id(&home), key, decide::Choice::Text(text.to_string()))?),
         ["pick", key, "--retract"] => println!("{}", decide::pick(&home, &own_id(&home), key, decide::Choice::Retract)?),
         ["pick", key, side] => println!("{}", decide::pick(&home, &own_id(&home), key, decide::Choice::Side(side.to_string()))?),
-        ["allowed", agent] => deliver::may_run(&home, agent)?,
-        ["readable", agent] => deliver::may_read(&home, agent)?,
-        ["pending", agent] => deliver::print_pending(&home, agent)?,
-        ["show", reference] => deliver::show(&home, reference)?,
-        ["wait", agent] => deliver::wait(&home, agent)?,
-        ["hook", agent, event] => deliver::hook(&home, agent, event)?,
-        ["hermes-hook", agent] => deliver::hermes_hook(&home, agent, deliver::Moment::MidTurn)?,
-        ["hermes-hook", agent, moment] => deliver::hermes_hook(&home, agent, deliver::moment_named(moment)?)?,
+        ["allowed", agent] => guard::may_run(&home, agent)?,
+        ["readable", agent] => guard::may_read(&home, agent)?,
+        ["pending", agent] => print_pending(&home, agent)?,
+        ["show", reference] => show(&home, reference)?,
+        ["wait", agent] => wait::run(&home, agent)?,
+        ["hook", agent, event] => hook::run(&home, agent, event)?,
+        ["hermes-hook", agent] => hermes_hook::run(&home, agent, moment::Moment::MidTurn)?,
+        ["hermes-hook", agent, moment] => hermes_hook::run(&home, agent, moment::moment_named(moment)?)?,
         ["mcp", agent] => mcp::serve(&home, agent)?,
-        ["status"] => report::print_status(&home)?,
+        ["status"] => overview::print(&home)?,
         ["tui"] => tui::run(&home)?,
         _ => {
             eprintln!("{USAGE}");
@@ -138,6 +145,24 @@ fn run(root: &PathBuf, args: &[String]) -> io::Result<()> {
 pub fn own_id(home: &Home) -> String {
     identity::load_or_create(&home.identity()).id
 }
+
+fn print_pending(home: &Home, agent: &str) -> io::Result<()> {
+    let config = config::load(home)?;
+    for found in inbox::pending(home, &config, &own_id(home), agent, "")? {
+        println!("{}", found.line);
+    }
+    Ok(())
+}
+
+fn show(home: &Home, reference: &str) -> io::Result<()> {
+    let own = own_id(home);
+    let reference = publish::resolve_ref(home, &own, reference)?;
+    let facts = Facts::load(home, &own);
+    let entry = facts.find(&reference).ok_or_else(|| io::Error::other(format!("no item {reference} here")))?;
+    println!("{}", serde_json::to_string(entry)?);
+    Ok(())
+}
+
 
 fn take_home(args: &mut Vec<String>) -> PathBuf {
     if args.first().is_some_and(|flag| flag == "--home") && args.len() >= 2 {

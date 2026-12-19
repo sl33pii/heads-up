@@ -21,7 +21,7 @@ The picture is real output. A shell stands in for the two agents: `heads-up wait
 
 ## Try it on one computer
 
-[This script](docs/install.md#try-it-on-one-computer) runs two pretend machines on one Linux computer and sends an item from one to the other. It needs a Rust toolchain (`cargo`, from [rustup.rs](https://rustup.rs)) and no root, and it installs nothing.
+[This script](docs/install.md#try-it-on-one-computer) runs two pretend machines on one Linux computer and sends an item from one to the other. It needs a Rust toolchain (`cargo`; see [install Rust](https://www.rust-lang.org/tools/install)) and no root, and it installs nothing.
 
 ## Set up two machines
 
@@ -47,7 +47,7 @@ You need Linux, a Rust toolchain and python3 on both, and both on the same local
 
        server$ adapters/claude-code/install.sh --agent coder
 
-6. **Publish** on `laptop`. `--agent` says who is speaking. The command prints the item's number. The session on `server` is given the item, in the form the picture above shows: at once if it is idle, at the end of its turn if it is busy.
+6. **Publish** on `laptop`. `--agent` says who is speaking. The command prints the item's number. Every open session of `coder` on `server` is given the item, in the form the picture above shows: at once if it is idle, at the end of its turn if it is busy.
 
        laptop$ heads-up publish --agent coder --topic deploy "The staging database moved to port 5433."
        1

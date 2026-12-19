@@ -4,9 +4,10 @@ use crate::clock;
 use crate::config::{self, Config};
 use crate::facts::Facts;
 use crate::home::Home;
-use crate::item::{self, Item, Kind, Ref};
+use crate::item::{Item, Kind, Ref};
 use crate::log;
 use crate::peers;
+use crate::secrets;
 
 pub struct Request {
     pub agent: String,
@@ -47,14 +48,15 @@ pub fn item_from(request: Request, home: &Home, config: &Config, own_id: &str) -
 
 pub fn publish(home: &Home, own_id: &str, item: Item) -> io::Result<u64> {
     if !config::load(home)?.shares(&item.topic) {
+        let plain = item.topic.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+        let shown = if plain { item.topic.as_str() } else { "TOPIC" };
         return Err(io::Error::other(format!(
-            "not published: this machine does not share the topic {:?}. Only the owner can share it, by adding it to shared_topics in {}.",
-            item.topic,
-            home.config().display()
+            "not published: this machine does not share the topic {:?}. Only the owner can share it, with `heads-up share {shown}`.",
+            item.topic
         )));
     }
     let checked = [Some(&item.by), Some(&item.topic), item.key.as_ref(), item.text.as_ref()];
-    if let Some(found) = checked.into_iter().flatten().find_map(|text| item::looks_like_a_secret(text)) {
+    if let Some(found) = checked.into_iter().flatten().find_map(|text| secrets::looks_like_a_secret(text)) {
         return Err(io::Error::other(format!("not published: the item seems to contain {found}")));
     }
     log::publish(&home.own_log(), own_id, item)

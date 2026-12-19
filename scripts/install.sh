@@ -102,7 +102,7 @@ if [ ! -s "$heads_up_home/approved" ]; then
     say "  on the other one:  heads-up approve $id $machine"
 fi
 if [ "$shares" = 0 ]; then
-    say "Share a topic: in $config, set \"shared_topics\" to the topics this machine may publish, for example [\"deploy\"]."
+    say "Share a topic this machine may publish, for example: $hu share deploy"
 fi
 say "Let the other machine reach UDP 21500 and TCP 21501 here, for example with firewalld:"
 say "  sudo firewall-cmd --permanent --add-port=21500/udp --add-port=21501/tcp"
