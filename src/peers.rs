@@ -32,6 +32,14 @@ pub fn is_blocked(home: &Home, id: &str) -> bool {
     home.blocked(id).exists()
 }
 
+pub const MAX_UNAPPROVED: usize = 64;
+
+pub fn may_remember<'a>(home: &Home, id: &str, remembered: impl Iterator<Item = &'a String>) -> bool {
+    let approved = approved(home);
+    let is_approved = |id: &str| approved.iter().any(|peer| peer.id == id);
+    is_approved(id) || remembered.filter(|known| !is_approved(known)).count() < MAX_UNAPPROVED
+}
+
 pub fn is_full(home: &Home, id: &str) -> bool {
     let limit = config::load(home).map_or(config::DEFAULT_MAX_PEER_LOG_BYTES, |config| config.peer_log_limit());
     fs::metadata(home.copy_of(id)).is_ok_and(|copy| copy.len() >= limit)

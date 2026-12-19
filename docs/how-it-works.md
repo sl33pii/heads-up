@@ -54,7 +54,7 @@ Each machine writes only its own log. That is the rule that makes the rest simpl
 
 `discovery.rs` broadcasts `{"heads-up":0,"device":ID,"port":21501,"started":N}` to UDP port 21500 every second, and at once when the machine's own address changes. It answers a new, moved or restarted device with an extra announcement.
 
-An announcement says only where a device might be. It adds no trust. When a node hears one, `Node::heard` (`node.rs`) decides who dials: the device with the lower id dials. The exception is a peer that moved or restarted: you drop your old link to it and dial it yourself, because it may not know the old link is dead. You dial only devices in your `approved` file.
+An announcement says only where a device might be. It adds no trust. When a node hears one, `Node::heard` (`node.rs`) decides who dials: the device with the lower id dials. The exception is a peer that moved or restarted: you drop your old link to it and dial it yourself, because it may not know the old link is dead. You dial only devices in your `approved` file. Of the others, the node remembers the first 64 it hears and ignores the rest until it restarts, so a stranger who invents ids cannot fill its memory.
 
 ## 5. Handshake and approval
 
@@ -193,7 +193,7 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 | `peers-awaited` | Written when the node starts and when a first link comes up. Agents get nothing while it is less than 2 seconds old. The node removes it as soon as every approved peer is connected and caught up. |
 | `blocked/ID` | Written when a peer sent two different entries with one `seq`. The node refuses that peer while the file exists. |
 | `deliveries.jsonl` | One line per item handed to an agent: `ms`, `agent`, `method`, `from`, `seq`, and `session` when a Claude Code session took it. |
-| `status.json` | Written by the running node on every event except `received`: `node` (`pid`, `listening`, `since_ms`) and `devices`, one entry per device id with `addr`, `state` (`discovered`, `connected`, `disconnected`, `unreachable`, `refused` or `blocked`), `since_ms` and `detail` (the error or the reason). It describes the last run, so read it together with `node.lock`. |
+| `status.json` | Written by the running node on every event except `received`: `node` (`pid`, `listening`, `since_ms`) and `devices`, one entry per device id with `addr`, `state` (`discovered`, `connected`, `disconnected`, `unreachable`, `refused` or `blocked`), `since_ms` and `detail` (the error or the reason). It holds at most 64 devices that are not approved. It describes the last run, so read it together with `node.lock`. |
 | `node.lock` | Locked by the running node. A second `heads-up run` on the same home stops with `another node is already running`, and a program that can take the lock knows no node is running. |
 
 ## Not yet

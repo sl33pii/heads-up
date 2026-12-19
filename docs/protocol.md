@@ -33,6 +33,8 @@ A node without an IPv4 address, as during a change of address, sends nothing.
 
 A receiver reads packets of up to 512 bytes, ignores a packet that is not JSON, lacks `device`, `port` or `started`, carries its own id, or comes from the unspecified address `0.0.0.0`, and takes the sender's IP address from the packet's source. Extra fields are ignored. The packet is not signed, so it only suggests an address. Trust comes from the handshake.
 
+A node remembers at most 64 devices that are not in its `approved` file. Once it holds that many, it ignores announcements from any other unapproved device until it restarts: no `discovered` event and no answer. Devices in `approved` are always remembered.
+
 ## Who dials
 
 The device with the lower id, comparing the hex strings, dials. The other side only listens. One exception: when a node hears a known peer announce a new address or a new `started`, it dials that address itself. Anyone on the LAN can send an announcement, so the old link stays until a handshake at the new address proves the peer's id, or until the link dies by itself.
@@ -160,6 +162,7 @@ A ref names one entry: `{"from":"3fb2b57f…","seq":1}`, with the whole device i
 | One record body | 65535 bytes | `channel::MAX_RECORD` |
 | One message | 65519 bytes | the record body less the 16-byte tag |
 | Announcement read | 512 bytes | `discovery.rs` |
+| Unapproved devices remembered | 64 | `peers.rs` |
 | Text given to one agent | `max_chars` of the agent, default 4000 | `config.rs`, not part of the wire |
 
 ## Timeouts and timers

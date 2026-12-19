@@ -256,6 +256,24 @@ try:
     time.sleep(1)
     from_nowhere = [e for e in laptop.events[mark:] if e["event"] == "discovered" and e["addr"].startswith("0.0.0.0")]
     assert not from_nowhere, f"an announcement with no source address was taken as a peer: {from_nowhere}"
+
+    strangers = [f"{n:064x}" for n in range(1, 101)]
+    newcomer = "fe" * 32
+    heads_up(laptop_home, "approve", newcomer, "newcomer")
+    mark = len(laptop.events)
+    flood = (f"import socket, time\n"
+             f"s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+             f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)\n"
+             f"for device in {strangers + [newcomer]!r}:\n"
+             f"    s.sendto(('{{\"heads-up\":0,\"device\":\"%s\",\"port\":21599,\"started\":1}}' % device).encode(), ('10.9.0.255', 21500))\n"
+             f"    time.sleep(0.01)\n")
+    sp.run(["ip", "netns", "exec", "server", sys.executable, "-c", flood], check=True)
+    laptop.wait(kind("discovered", peer=newcomer), since=mark)
+    time.sleep(1)
+    heard = [e["peer"] for e in laptop.events[mark:] if e["event"] == "discovered" and e["peer"] in strangers]
+    assert len(heard) == 64, f"the node remembered {len(heard)} of 100 unapproved devices"
+    unpaired = heads_up(laptop_home, "status").count("\nunpaired: ")
+    assert unpaired == 64, f"status lists {unpaired} unpaired devices"
 finally:
     for process in processes:
         try:

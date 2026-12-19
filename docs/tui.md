@@ -27,7 +27,7 @@ Every screen ends with a line listing its keys.
 
 Lists the paired machines (the ones in `approved`) with their name, short id, state, address, how long ago the state changed, and `catching up`, `BLOCKED` or `FULL` where that applies. `FULL` means the copy of its log reached `max_peer_log_bytes` and nothing more from it is stored (see [how long items are kept](how-it-works.md#how-long-items-are-kept)). The state is the one the node last recorded in `status.json`: `connected`, `disconnected`, `unreachable`, `refused`, `blocked`, or `never seen`.
 
-Below, the devices the node saw on the network that you have not approved.
+Below, the devices the node saw on the network that you have not approved, at most 64: the first it heard since it started.
 
 | Key | Action |
 |---|---|

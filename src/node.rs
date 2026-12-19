@@ -76,7 +76,7 @@ pub fn run(home: Home) {
         have: Mutex::new(HashMap::new()),
         catching_up_to: Mutex::new(HashMap::new()),
         next_link: AtomicU64::new(0),
-        status: Mutex::new(Status::new(home.status())),
+        status: Mutex::new(Status::new(home.clone())),
     });
 
     if !peers::approved(&node.home).is_empty() {
@@ -104,7 +104,12 @@ impl Node {
     }
 
     fn heard(self: &Arc<Self>, peer: String, address: SocketAddr, started: u64) -> bool {
-        let before = self.heard.lock().unwrap().insert(peer.clone(), (address, started));
+        let mut heard = self.heard.lock().unwrap();
+        if !heard.contains_key(&peer) && !peers::may_remember(&self.home, &peer, heard.keys()) {
+            return false;
+        }
+        let before = heard.insert(peer.clone(), (address, started));
+        drop(heard);
         let is_news = before != Some((address, started));
         if is_news {
             self.emit(json!({"event": "discovered", "peer": peer, "addr": address.to_string()}));
