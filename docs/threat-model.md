@@ -60,4 +60,5 @@ The owner's own machine, if compromised, is out of scope: it already holds every
 - Traffic analysis on the LAN: which machines talk, and when.
 - A stranger on the LAN who announces 64 invented device ids hides every other unapproved device from `heads-up status` and `heads-up tui` until the node restarts. Approving a device by the id that `heads-up id` prints on it still works. Compare the whole id before you approve one.
 - A guard for agents connected through the MCP tools alone or through the command method. The guard of layer 3 exists in the Claude Code and Hermes adapters only; elsewhere the agent's own permissions and the owner's script decide.
+- In Hermes, a branch of a session whose items were compacted away is not known to have carried them, so its background copies are not held.
 - Prompt injection that a model follows anyway. Layers 2 and 3 reduce it; only a human approving actions stops it.

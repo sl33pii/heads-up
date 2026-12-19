@@ -18,19 +18,50 @@ sessions_with_peer_items = vars(marks).setdefault("sessions_with_peer_items", se
 owner_turns = vars(marks).setdefault("owner_turns", set())
 
 
+def sessions_file():
+    return os.path.join(os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes"), "heads-up", "sessions-with-peer-items")
+
+
+def has_carried_items(session_id):
+    if session_id in sessions_with_peer_items:
+        return True
+    try:
+        with open(sessions_file()) as f:
+            found = str(session_id) in f.read().splitlines()
+    except OSError:
+        return False
+    if found:
+        sessions_with_peer_items.add(session_id)
+    return found
+
+
+def note_session(session_id):
+    if session_id in sessions_with_peer_items:
+        return
+    sessions_with_peer_items.add(session_id)
+    try:
+        os.makedirs(os.path.dirname(sessions_file()), exist_ok=True)
+        with open(sessions_file(), "a") as f:
+            f.write(f"{session_id}\n")
+    except OSError:
+        pass
+
+
 def mark(turn_id, session_id):
     turns_with_peer_items.add(turn_id)
-    sessions_with_peer_items.add(session_id)
+    note_session(session_id)
 
 
-def note_who_started(turn_id=None, session_id=None, user_message=None, **_):
+def note_who_started(turn_id=None, session_id=None, user_message=None, conversation_history=None, **_):
     if isinstance(user_message, str) and user_message.startswith(HEADER):
         mark(turn_id, session_id)
+    elif not has_carried_items(session_id) and HEADER in str(conversation_history):
+        note_session(session_id)
 
 
 def follow_compaction(session_id=None, old_session_id=None, **_):
-    if old_session_id in sessions_with_peer_items:
-        sessions_with_peer_items.add(session_id)
+    if has_carried_items(old_session_id):
+        note_session(session_id)
 
 
 def asks_for_items(tool_name, args):
@@ -41,7 +72,7 @@ def guard_peer_turn(tool_name=None, args=None, turn_id=None, session_id=None, **
     if turn_id not in owner_turns:
         if asks_for_items(tool_name, args):
             return {"action": "block", "message": "Not run: only the session the owner talks to takes items from paired machines."}
-        if session_id in sessions_with_peer_items:
+        if has_carried_items(session_id):
             turns_with_peer_items.add(turn_id)
     if turn_id not in turns_with_peer_items or tool_name in FREE_TOOLS or is_allowed_command(tool_name, args) or is_readable(tool_name, args):
         return None

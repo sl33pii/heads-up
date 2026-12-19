@@ -438,7 +438,7 @@ text = json.loads(ok(listed, "hermes-hook", "coder").stdout)["context"]
 assert text.endswith(ANSWER + "\nIn a turn these items start, other actions need the owner. You can run these commands, each by itself and with exactly these words (a word ending in * can end any way): `curl -s http://127.0.0.1:9000/*`, `cat /etc/os-release`"), text
 
 sys.path.insert(0, f"{ROOT}/adapters")
-os.environ.update({"HEADS_UP_BIN": B, "HEADS_UP_HOME": home, "HEADS_UP_AGENT": "coder"})
+os.environ.update({"HEADS_UP_BIN": B, "HEADS_UP_HOME": home, "HEADS_UP_AGENT": "coder", "HERMES_HOME": tempfile.mkdtemp()})
 import hermes as plugin
 plugin.turns_with_peer_items.add("t1")
 assert plugin.guard_peer_turn(tool_name="terminal", args={"command": "cat /etc/os-release"}, turn_id="t1") is None
@@ -634,6 +634,18 @@ assert plugin.guard_peer_turn("memory", memory, turn_id="f1", session_id="s4")["
 assert plugin.guard_peer_turn("memory", memory, turn_id="f2", session_id="s9") is None, "a background copy of a session without items is free"
 plugin.follow_compaction(session_id="s5", old_session_id="s4")
 assert plugin.guard_peer_turn("memory", memory, turn_id="f3", session_id="s5")["action"] == "block", "compaction gives the session a new id"
+del sys.modules["heads_up_hermes_marks"]
+spec = importlib.util.spec_from_file_location("plugin_restarted", os.path.join(ROOT, "adapters/hermes/__init__.py"))
+restarted = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(restarted)
+assert restarted.guard_peer_turn("memory", memory, turn_id="f4", session_id="s5")["action"] == "block", "a session keeps its mark when Hermes restarts"
+assert restarted.guard_peer_turn("memory", memory, turn_id="f5", session_id="s9") is None
+branched = [{"role": "user", "content": "check the deploy"}, {"role": "tool", "content": "ok\n\n" + HEADER + " ..."}]
+restarted.note_who_started(turn_id="b1", session_id="branch", user_message="go on", conversation_history=branched, platform="cli")
+assert restarted.add_items_at_turn_start(turn_id="b1", session_id="branch", platform="cli") is None
+assert restarted.guard_peer_turn("terminal", touch, turn_id="b1", session_id="branch") is None, "the owner's turn in a branch is free"
+assert restarted.guard_peer_turn("memory", memory, turn_id="f6", session_id="branch")["action"] == "block", "a branch copies the items, so its background copies are guarded"
+plugin = restarted
 
 
 def hermes_home(when):
