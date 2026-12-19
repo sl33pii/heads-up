@@ -75,6 +75,7 @@ Each side sends `hello` with `{"have": N}`, the last `seq` it holds from the oth
 - `from` must be the id that the handshake proved.
 - `seq` must be exactly one more than the last stored.
 - An entry whose `seq` is already stored must equal the stored line byte for byte. If it differs, the node prints `equivocation`, writes the reason to `blocked/ID` in its home and drops the connection. From then on it refuses that peer with the reason `blocked` until you delete the file.
+- Once the copy holds `max_peer_log_bytes` (see [how long items are kept](#how-long-items-are-kept)), every new entry is dropped and the link stays up.
 
 Receiving an entry twice therefore changes nothing. The node never looks at the item's text. The rules are in [protocol](protocol.md#what-a-receiver-checks).
 
@@ -160,6 +161,17 @@ Errors that end a connection go to stderr as `connection ended: REASON`.
 
 Forever. Nothing trims or compacts a log, because a peer that was away catches up by number from it, and the current facts are worked out from all of it. Do not trim or delete a log by hand: its entries are numbered from it, so peers would miss what you publish next.
 
+A paired machine could still fill your disk, so the copy of one peer's log stops growing at 64 MiB. Set another limit in bytes with `max_peer_log_bytes` at the top level of `config.json`:
+
+    {
+      "name": "server",
+      "shared_topics": [],
+      "agents": {},
+      "max_peer_log_bytes": 268435456
+    }
+
+The node reads the limit for each entry, so a change takes effect without a restart. A copy at or above the limit is full. The node then stores nothing more from that machine, though the link stays up, and it keeps delivering what it holds. `heads-up status` adds `full` to the machine's line, and the terminal view adds `FULL`. The entry that crosses the limit is still stored, so a copy can pass it by at most 16 KiB. To start over, revoke the machine and approve it again. Revoking deletes the copy, and the node then fetches the log from the start, up to the limit.
+
 The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a release build takes about 20 ms to publish one and about 45 ms to work out an agent's inbox; with 100,000, about 100 ms and 200 ms. So `wait`, the command adapter and the standing rules do not re-read the logs on a timer. They look when a log, `config.json`, `approved` or a catch-up marker has changed, or a hold has run out, and every 5 seconds regardless (`changes.rs`). An idle waiter used 1.5% of one core at 10,000 items.
 
 ## Files in the home
@@ -167,10 +179,10 @@ The cost grows in a straight line with the log. With 10,000 items (3.4 MB), a re
 | Path | Content |
 |---|---|
 | `identity` | Private and public key, 64 bytes, mode 0600. |
-| `config.json` | Your machine's name, the topics it shares, its agents and its rules. |
+| `config.json` | Your machine's name, the topics it shares, its agents, its rules, and the limit on each peer's copy. |
 | `approved` | One `ID NAME` line per approved device. `approve` adds a line and `revoke` removes it. |
 | `log.jsonl` | Your own entries. |
-| `peers/ID.jsonl` | The copy of one peer's log. |
+| `peers/ID.jsonl` | The copy of one peer's log, up to `max_peer_log_bytes`. |
 | `bookmarks/AGENT/ID` | The last `seq` of source `ID` that `AGENT` received. |
 | `bookmarks/AGENT/sessions/SESSION/ID` | The last `seq` of source `ID` that one Claude Code session of `AGENT` received. |
 | `sessions/AGENT.SESSION.busy`, `sessions/AGENT.SESSION.peer-turn` | The busy mark of a Claude Code session, and the mark of a turn that carries items. |

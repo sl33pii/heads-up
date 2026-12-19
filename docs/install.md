@@ -273,7 +273,7 @@ The other machine keeps what you sent it until its owner revokes you too. If you
 |---|---|
 | `node:` | `running`, with its pid and address, or `not running`. When no node runs, the machine states are from its last run. |
 | `machine:` | This machine's name and whole id. |
-| `paired:` | One per paired machine: name, whole id, state, how long it has been in that state, its address, and `catching up` or `blocked` where that applies. |
+| `paired:` | One per paired machine: name, whole id, state, how long it has been in that state, its address, and `catching up`, `blocked` or `full` where that applies. `full` means the copy of its log reached its [limit](how-it-works.md#how-long-items-are-kept), and nothing more from it is stored. |
 | `unpaired:` | One per device seen on the network that you have not approved: whole id, state and address. |
 | `shared:` | The shared topics, separated by spaces. Nothing after the colon means none. |
 | `agent:` | One per agent: its name and how many items wait for it, as `heads-up pending` would print them. |

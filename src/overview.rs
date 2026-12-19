@@ -18,6 +18,9 @@ fn status(snapshot: &Snapshot, now: u64) -> String {
         if machine.blocked {
             line += ", blocked";
         }
+        if machine.full {
+            line += ", full";
+        }
         if !machine.detail.is_empty() {
             line += &format!(" ({})", clean(&machine.detail));
         }

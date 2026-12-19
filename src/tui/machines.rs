@@ -21,6 +21,9 @@ pub fn draw(app: &App, frame: &mut Frame, area: Rect) {
             if machine.blocked {
                 row += "  BLOCKED";
             }
+            if machine.full {
+                row += "  FULL";
+            }
             if !machine.detail.is_empty() {
                 row += &format!("  ({})", machine.detail);
             }

@@ -113,8 +113,9 @@ For each `entry` from the peer, in this order (`Node::store`):
 2. **From.** `from` must equal the peer's authenticated id. An entry that claims another device ends the connection. For now, nobody relays another machine's entries.
 3. **Seq.** `seq` must be 1 or more.
 4. **Duplicate.** If `seq` is not above the highest `seq` stored for that peer, the line must equal byte for byte the line stored at that position. If it does, nothing changes. If it does not, the node prints `{"event":"equivocation","peer":ID,"seq":N}`, writes the reason to `blocked/ID`, and ends the connection. While that file exists, the node refuses the peer after the handshake with `{"event":"refused","peer":ID,"reason":"blocked","file":PATH}` and does not dial it.
-5. **Order.** Otherwise `seq` must be exactly the highest stored plus 1. A gap ends the connection.
-6. **Store.** The line is appended to `peers/ID.jsonl`, synced to disk, and a `received` event is printed.
+5. **Full.** If the copy `peers/ID.jsonl` already holds `max_peer_log_bytes` or more (64 MiB by default), the node drops the entry and keeps the connection. It also deletes `catching-up/ID`, because it will never catch up. Dropping comes before the order check, so the entries that follow a dropped one do not end the connection.
+6. **Order.** Otherwise `seq` must be exactly the highest stored plus 1. A gap ends the connection.
+7. **Store.** The line is appended to `peers/ID.jsonl`, synced to disk, and a `received` event is printed.
 
 The node never reads the item's `text`. After equivocation the node keeps the first entry and blocks the peer until the owner deletes `blocked/ID`.
 
@@ -155,6 +156,7 @@ A ref names one entry: `{"from":"3fb2b57f…","seq":1}`, with the whole device i
 | Limit | Value | Where |
 |---|---|---|
 | One entry line | 16384 bytes | `item::MAX_ENTRY_BYTES`, checked at publish and at receive |
+| The copy of one peer's log | 64 MiB, and at most one entry more | `max_peer_log_bytes` in `config.json`, not part of the wire |
 | One record body | 65535 bytes | `channel::MAX_RECORD` |
 | One message | 65519 bytes | the record body less the 16-byte tag |
 | Announcement read | 512 bytes | `discovery.rs` |

@@ -15,11 +15,19 @@ pub struct Config {
     pub agents: BTreeMap<String, Agent>,
     #[serde(default, skip_serializing_if = "Rules::is_empty")]
     pub rules: Rules,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_peer_log_bytes: Option<u64>,
 }
+
+pub const DEFAULT_MAX_PEER_LOG_BYTES: u64 = 64 * 1024 * 1024;
 
 impl Config {
     pub fn shares(&self, topic: &str) -> bool {
         self.shared_topics.iter().any(|shared| shared == "*" || shared == topic)
+    }
+
+    pub fn peer_log_limit(&self) -> u64 {
+        self.max_peer_log_bytes.unwrap_or(DEFAULT_MAX_PEER_LOG_BYTES)
     }
 }
 
@@ -138,7 +146,7 @@ pub fn create(home: &Home, name: &str) -> io::Result<()> {
     if home.config().exists() {
         return Ok(());
     }
-    let config = Config { name: name.to_string(), shared_topics: Vec::new(), agents: BTreeMap::new(), rules: Rules::default() };
+    let config = Config { name: name.to_string(), shared_topics: Vec::new(), agents: BTreeMap::new(), rules: Rules::default(), max_peer_log_bytes: None };
     fs::write(home.config(), serde_json::to_string_pretty(&config)? + "\n")
 }
 

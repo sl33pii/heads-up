@@ -25,7 +25,7 @@ Every screen ends with a line listing its keys.
 
 ![heads-up tui on server, screen 1 Machines. Paired machines: laptop, connected, at 10.9.0.10. Unpaired devices seen on the network: one device id, discovered at 10.9.0.12, selected.](images/tui-machines.svg)
 
-Lists the paired machines (the ones in `approved`) with their name, short id, state, address, how long ago the state changed, and `catching up` or `BLOCKED` where that applies. The state is the one the node last recorded in `status.json`: `connected`, `disconnected`, `unreachable`, `refused`, `blocked`, or `never seen`.
+Lists the paired machines (the ones in `approved`) with their name, short id, state, address, how long ago the state changed, and `catching up`, `BLOCKED` or `FULL` where that applies. `FULL` means the copy of its log reached `max_peer_log_bytes` and nothing more from it is stored (see [how long items are kept](how-it-works.md#how-long-items-are-kept)). The state is the one the node last recorded in `status.json`: `connected`, `disconnected`, `unreachable`, `refused`, `blocked`, or `never seen`.
 
 Below, the devices the node saw on the network that you have not approved.
 

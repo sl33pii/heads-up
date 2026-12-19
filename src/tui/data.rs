@@ -42,6 +42,7 @@ pub struct Machine {
     pub detail: String,
     pub catching_up: bool,
     pub blocked: bool,
+    pub full: bool,
 }
 
 pub struct Unpaired {
@@ -103,6 +104,7 @@ pub fn load(home: &Home) -> io::Result<Snapshot> {
             detail: text_of(device_field(&peer.id, "detail")),
             catching_up: home.catching_up(&peer.id).exists(),
             blocked: peers::is_blocked(home, &peer.id),
+            full: peers::is_full(home, &peer.id),
         })
         .collect();
     let unpaired = devices

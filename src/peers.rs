@@ -1,6 +1,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 
+use crate::config;
 use crate::facts::Facts;
 use crate::home::Home;
 use crate::identity;
@@ -29,6 +30,11 @@ pub fn is_approved(home: &Home, id: &str) -> bool {
 
 pub fn is_blocked(home: &Home, id: &str) -> bool {
     home.blocked(id).exists()
+}
+
+pub fn is_full(home: &Home, id: &str) -> bool {
+    let limit = config::load(home).map_or(config::DEFAULT_MAX_PEER_LOG_BYTES, |config| config.peer_log_limit());
+    fs::metadata(home.copy_of(id)).is_ok_and(|copy| copy.len() >= limit)
 }
 
 pub fn block(home: &Home, id: &str, reason: &str) -> io::Result<()> {

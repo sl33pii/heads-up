@@ -297,6 +297,12 @@ impl Node {
             }
             return Ok(());
         }
+        if peers::is_full(&self.home, peer) {
+            drop(have);
+            self.stop_catching_up(peer);
+            self.stop_awaiting_peers_if_all_are_current();
+            return Ok(());
+        }
         if entry.seq != last + 1 {
             return Err(format!("expected seq {} and got {}", last + 1, entry.seq).into());
         }

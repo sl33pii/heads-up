@@ -157,6 +157,44 @@ try:
     assert values == ["value 2002"], f"the agent saw a fact from the middle of the catch-up: {values}"
     assert os.listdir(f"{server_home}/catching-up") == []
 
+    limit = os.path.getsize(copy)
+    config = json.load(open(config_path))
+    config["max_peer_log_bytes"] = limit
+    config["agents"]["late"] = {}
+    json.dump(config, open(config_path, "w"))
+    laptop_log = open(f"{laptop_home}/log.jsonl").read()
+    write_log(laptop_log + "".join(json.dumps({"from": laptop_id, "seq": seq, "item": item(f"value {seq}")}) + "\n" for seq in (2003, 2004)))
+    mark = len(server.events)
+    time.sleep(3)
+    assert os.path.getsize(copy) == limit, "the copy grew past its limit"
+    assert not [e for e in server.events[mark:] if e["event"] in ("received", "connected", "disconnected")], server.events[mark:]
+    status = heads_up(server_home, "status")
+    assert f"paired: laptop {laptop_id} connected" in status and ", full" in status, status
+    assert "value 2002" in heads_up(server_home, "pending", "late"), "a full copy is no longer delivered"
+
+    mark = len(server.events)
+    laptop.stop()
+    laptop = Running("laptop", laptop_home)
+    server.wait(kind("connected", peer=laptop_id), since=mark)
+    time.sleep(1)
+    settled = len(server.events)
+    time.sleep(3)
+    assert os.listdir(f"{server_home}/catching-up") == [], "a full peer stays marked as catching up"
+    assert not [e for e in server.events[mark:] if e["event"] == "received"], server.events[mark:]
+    assert not [e for e in server.events[settled:] if e["event"] in ("connected", "disconnected")], server.events[settled:]
+
+    mark = len(server.events)
+    heads_up(server_home, "revoke", "laptop")
+    assert not os.path.exists(copy), "revoke left the copy"
+    server.wait(kind("disconnected", peer=laptop_id), since=mark)
+    mark = len(server.events)
+    heads_up(server_home, "approve", laptop_id, "laptop")
+    server.wait(kind("received", seq=1, **{"from": laptop_id}), since=mark)
+    server.wait(kind("received", seq=2002, **{"from": laptop_id}), since=mark, timeout=60)
+    time.sleep(1)
+    assert not [e for e in server.events[mark:] if e["event"] == "received" and e["seq"] == 2003], "the cap did not hold after approving again"
+    assert os.path.getsize(copy) == limit
+
     ghost = "ff" * 32
     heads_up(laptop_home, "approve", ghost, "ghost")
     mark = len(laptop.events)

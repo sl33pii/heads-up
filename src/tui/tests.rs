@@ -130,6 +130,17 @@ fn machines_screen_marks_catching_up_and_blocked() {
 }
 
 #[test]
+fn a_machine_whose_copy_reached_the_limit_is_marked_full() {
+    let fixture = Fixture::new("full");
+    assert!(!screen_text(&fixture.app()).contains("FULL"));
+    let mut config = fixture.config();
+    config["max_peer_log_bytes"] = json!(fs::metadata(fixture.home.copy_of(SERVER)).unwrap().len());
+    fs::write(fixture.home.config(), config.to_string()).unwrap();
+    let screen = screen_text(&fixture.app());
+    assert!(screen.contains("FULL"), "{screen}");
+}
+
+#[test]
 fn node_not_running_is_said_plainly_and_a_held_lock_means_running() {
     let fixture = Fixture::new("lock");
     let lock = hold_node_lock(&fixture);
