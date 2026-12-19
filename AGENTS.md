@@ -27,7 +27,7 @@ Everything tracked, commit messages included, must read as if written by someone
 Once per clone, install [gitleaks](https://github.com/gitleaks/gitleaks#installing) and run `git config core.hooksPath .githooks`. The hooks scan each commit's added lines and message, and `./check` scans uncommitted work, for two things:
 
 - **Secrets:** gitleaks with its default rules; `./check` also scans the history. A real secret that reached a commit is compromised, so tell the maintainer to revoke it. For an invented one in a test or example, put `gitleaks:allow` in a comment on its line.
-- **Private terms:** `notes/private-terms.txt`, one extended regex per line. Reword the text that matched. The list only knows the terms someone thought of, so read the staged diff too.
+- **Private terms:** `notes/private-terms.txt`, one extended regex per line; `./check` also scans every tracked file, so a term added to the list catches what is already there. Reword the text that matched. The list only knows the terms someone thought of, so read the staged diff too.
 
 ## How the delivery prototype fits together
 
@@ -63,4 +63,4 @@ Three questions are open and belong to the maintainer. Bring a recommendation an
 
 Rust, for a reader who knows Rust but not this project: they should be able to follow a message from one session to another by reading the files in order. Use plain names, small modules with one job each, and functions before generics or macros. Give a reason for each new dependency.
 
-Explanations go in the docs. Write a comment only for something the code can't show, such as an outside rule it has to follow: `wait` in `prototypes/delivery/src/main.rs` has the model example. Tests and scripts follow the same rule.
+Explanations go in the docs. Write a comment only for something the code can't show, such as an outside rule it has to follow: `wait` in `prototypes/delivery/src/main.rs` has the model example. Tests and scripts follow the same rule, and `./check` fails on a comment alone at the top level of a Python file, which is how a section divider looks.

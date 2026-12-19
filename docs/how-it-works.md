@@ -6,7 +6,7 @@ This page follows one message from a session on `laptop` to a session on `server
 
 ```mermaid
 flowchart TD
-    A["agent on laptop runs: heads-up publish"] --> B["publish: build item, scan for secrets (publish.rs)"]
+    A["agent on laptop runs: heads-up publish"] --> B["publish: build item, scan for secrets (publish.rs, secrets.rs)"]
     B --> C["append to the own log, next seq (log.rs)<br/>laptop/log.jsonl"]
     C --> D["node tails the own log every 50 ms (node.rs)"]
     E["discovery: UDP broadcast on 21500 (discovery.rs)"] --> F["dial TCP 21501, Noise XX handshake (channel.rs)"]
@@ -30,7 +30,7 @@ Everything in the diagram runs on the machine named in the step, except that the
 - `by` is `AGENT on MACHINE`, for example `coder on laptop`. The machine is the `name` in your config.
 - `--replaces` and `--reply-to` refs are resolved against your own id and the paired ids (`publish::resolve_ref`).
 
-`publish::publish` then refuses an item whose topic, key or text looks like a credential: a private key block, `password=`, `token=` and similar, or a key with a known prefix such as `AKIA` or `ghp_`. The check is a list of patterns in `item::looks_like_a_secret`. It cannot know what a secret looks like in general.
+`publish::publish` then refuses an item whose topic, key or text looks like a credential: a private key block, `password=`, `token=` and similar, or a key with a known prefix such as `AKIA` or `ghp_`. The check is a list of patterns in `secrets::looks_like_a_secret`. It cannot know what a secret looks like in general.
 
 ## 2. The own log
 

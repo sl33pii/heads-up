@@ -22,6 +22,7 @@ mod node;
 mod overview;
 mod peers;
 mod publish;
+mod secrets;
 mod sessions;
 mod status;
 mod topics;

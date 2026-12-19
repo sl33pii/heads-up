@@ -334,7 +334,7 @@ What the numbers say:
 
 Build model A, a log per machine, with `key` and an explicit `replaces` list, and store each log as a plain JSONL file.
 
-- A keeps every state B keeps, plus the history. B shows the same conflicts only with a version vector in every cell, which is a log in disguise. B2, the simple form, silently drops a change, which the brief rules out.
+- A keeps every state B keeps, plus the history. B shows the same conflicts only with a version vector in every cell, which is a log in disguise. B2, the simple form, silently drops a change, and heads-up must never lose one.
 - A's cost is size and packets (4 to 5 times B's in scenario 1). Compaction is the open work. B's cost is that it cannot tell an agent what is new since its bookmark without more per-agent state (inferred, not built).
 - JSONL and SQLite both pass the crash and torn-write tests, and write latency is the same. JSONL matches `node-contract.md`, needs no dependency, can be read by hand, and degrades to a clean prefix. Reopen time is the one number to watch.
 - Choose SQLite instead only if the node needs queries over the log, such as the current facts by key, beyond a scan at start.

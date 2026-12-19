@@ -111,7 +111,6 @@ assert ok(home, "pending", "coder").stdout == out
 assert bookmark(home, "coder") is None and delivered(home) == []
 assert run(home, "pending", "nobody").returncode == 1
 
-# Stop, and empty output
 home = make_home()
 assert ok(home, "hook", "coder", "Stop", stdin="{}").stdout == ""
 assert ok(home, "hook", "coder", "UserPromptSubmit", stdin="{}").stdout == ""
