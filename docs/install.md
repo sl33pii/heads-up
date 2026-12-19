@@ -282,7 +282,7 @@ Ids are printed whole, where this page shortens them. Control characters in any 
 
 ## Try it on one computer
 
-You can run the steps above on one computer, with two network namespaces standing in for the two machines. Nothing is installed, and the script needs no root: `unshare -r` maps you to root inside, and `-p -f` gives the script its own process namespace, so both nodes stop when it ends. You need `unshare` and `ip`. This is the recipe of `prototypes/lan-check/check.py` and `tests/commands_check.py`.
+You can run the steps above on one computer, with two network namespaces standing in for the two machines. Nothing is installed, and the script needs no root: `unshare -r` maps you to root inside, and `-p -f` gives the script its own process namespace, so both nodes stop when it ends. You need `unshare` and `ip`. This is the recipe of `tests/lan-check/check.py` and `tests/commands_check.py`.
 
 Build the program first, with `cargo build --release`.
 

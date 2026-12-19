@@ -1,6 +1,6 @@
-# What every connection prototype implements
+# What lan-check expects of a node
 
-The connection prototypes (`connect`, and the library comparisons `connect-iroh`, `connect-libp2p`, `connect-zenoh`) each build one binary, `node`, with the same commands and the same files. Then one test harness, `lan-check`, can run the same checks on all of them.
+`lan-check` runs its checks on any binary with these commands and files. Below, `node` stands for it.
 
 ## Commands
 
@@ -35,7 +35,7 @@ A node prints `received` only after the entry is written to `DIR/peers/<id>.json
 
 ## The item
 
-The node treats `item` as opaque JSON: it never reads or changes it. The prototypes use this shape, with invented content:
+The node treats `item` as opaque JSON: it never reads or changes it. The harness uses this shape, with invented content:
 
     {
       "stated_at": "2026-01-05T10:00:00Z",
@@ -47,4 +47,4 @@ The node treats `item` as opaque JSON: it never reads or changes it. The prototy
       "text": "laptop now sends temperature 0.2 to the model server"
     }
 
-`kind` is `fact`, `request` or `reply`. A reply has `in_reply_to`, set to the `from` and `seq` of the entry it answers. A retraction is a fact with `"text": null` that replaces what it retracts. [datamodel](datamodel) tests how `key` and `replaces` work out the current facts.
+`kind` is `fact`, `request` or `reply`. A reply has `in_reply_to`, set to the `from` and `seq` of the entry it answers. A retraction is a fact with `"text": null` that replaces what it retracts.

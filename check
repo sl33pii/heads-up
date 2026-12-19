@@ -13,13 +13,7 @@ python3 tests/three_check.py
 python3 tests/docs_check.py
 cargo build --locked --release
 python3 tests/install_check.py
-python3 prototypes/lan-check/check.py target/release/heads-up "$(mktemp -d)"
-
-cargo build --locked --manifest-path prototypes/delivery/Cargo.toml
-python3 prototypes/delivery/check.py
-cargo build --locked --manifest-path prototypes/adapters/Cargo.toml
-python3 prototypes/adapters/check.py
-cargo run --locked --release --manifest-path prototypes/datamodel/Cargo.toml -- models > /dev/null
+python3 tests/lan-check/check.py target/release/heads-up "$(mktemp -d)"
 
 uncommitted() {
     git diff HEAD --no-color --no-ext-diff --no-renames --text
@@ -27,7 +21,7 @@ uncommitted() {
 }
 uncommitted | .githooks/block-private-terms
 git ls-files -z -- ':!.gitignore' | xargs -0 -r grep -HI '' | sed 's/^/+/' | .githooks/block-private-terms
-if git grep -n -E '^#( |$)' -- '*.py' ':!prototypes'; then
+if git grep -n -E '^#( |$)' -- '*.py'; then
     echo "check: a comment alone at the top level of a Python file is a section divider; remove it" >&2
     exit 1
 fi

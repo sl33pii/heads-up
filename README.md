@@ -80,12 +80,7 @@ The pictures come from the real program: [docs/images/make.py](docs/images/make.
 
 ## Work on it
 
-[AGENTS.md](AGENTS.md) has the rules for a change, and `./check` runs every test. The prototypes that settled the design are in [prototypes](prototypes):
-
-- [delivery](prototypes/delivery): ways to get a message into an agent session that is already open.
-- [connect](prototypes/connect): finding other machines on the LAN, approving them, and keeping a copy of their logs over an encrypted connection. The program now uses this code. [connect-iroh](prototypes/connect-iroh), [connect-libp2p](prototypes/connect-libp2p) and [connect-zenoh](prototypes/connect-zenoh) do the same on libraries, for comparison, and [lan-check](prototypes/lan-check) runs the same checks on all of them. They share [one contract](prototypes/node-contract.md).
-- [datamodel](prototypes/datamodel): a log per machine against a current-state record, conflicts between machines, and how to store the log.
-- [adapters](prototypes/adapters): one item, unchanged, handed to different agents by commands the owner configures.
+[AGENTS.md](AGENTS.md) has the rules for a change, and `./check` runs every test.
 
 ## License
 

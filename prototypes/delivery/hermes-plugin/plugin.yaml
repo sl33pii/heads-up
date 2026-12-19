@@ -1,7 +1,0 @@
-name: heads-up
-version: "0.0.0"
-description: Delivers heads-up items to a session, and makes turns they start ask the owner before acting
-provides_hooks:
-  - transform_tool_result
-  - pre_llm_call
-  - pre_tool_call

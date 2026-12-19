@@ -1,10 +1,10 @@
 # lan-check
 
-One harness that runs the same checks on any implementation of the node commands in `../node-contract.md`. `fake_node.py` is the smallest node that follows the contract (UDP broadcast, TCP, no encryption). It exists to show the harness itself works.
+One harness that runs the same checks on any implementation of the node commands in [node-contract.md](node-contract.md). `./check` runs it on `heads-up`. `fake_node.py` is the smallest node that follows the contract (UDP broadcast, TCP, no encryption). It exists to show the harness itself works.
 
 ## Run it
 
-    python3 prototypes/lan-check/check.py NODE RESULTS_DIR [--item ITEM_JSON]
+    python3 tests/lan-check/check.py NODE RESULTS_DIR [--item ITEM_JSON]
 
 `NODE` is a command: a binary, a script with a shebang, or either followed by flags (quote it). `RESULTS_DIR` receives every node's home, stdout and stderr per check, and `results.json`. The default item is the example from the contract; `--item` publishes your own JSON object instead and adds a tag to its `text`.
 
@@ -12,7 +12,7 @@ The script re-runs itself inside `unshare -r -n -m`, so it needs no root. There 
 
 The exit code is 0 when every row passes.
 
-    python3 prototypes/lan-check/check.py prototypes/lan-check/fake_node.py /tmp/lan-results
+    python3 tests/lan-check/check.py tests/lan-check/fake_node.py /tmp/lan-results
 
 ## What each check proves
 
@@ -27,9 +27,9 @@ The exit code is 0 when every row passes.
 
 The fake node must pass every check. Each flag breaks it in one way.
 
-    python3 prototypes/lan-check/check.py prototypes/lan-check/fake_node.py /tmp/lan-results/good
-    python3 prototypes/lan-check/check.py "prototypes/lan-check/fake_node.py --ignore-approvals" /tmp/lan-results/ignore
-    python3 prototypes/lan-check/check.py "prototypes/lan-check/fake_node.py --forget-on-restart" /tmp/lan-results/forget
+    python3 tests/lan-check/check.py tests/lan-check/fake_node.py /tmp/lan-results/good
+    python3 tests/lan-check/check.py "tests/lan-check/fake_node.py --ignore-approvals" /tmp/lan-results/ignore
+    python3 tests/lan-check/check.py "tests/lan-check/fake_node.py --forget-on-restart" /tmp/lan-results/forget
 
 `--ignore-approvals` must fail check 3. `--forget-on-restart` makes the node ignore its stored copies when it starts, so it must fail checks 4, 5 and 6.
 
